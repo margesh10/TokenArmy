@@ -129,8 +129,31 @@ function rawLogCommand(file) {
 }
 
 // Does this tool call open one of our raw logs? Returns the original command if so.
+// A saved raw log by path, by id (or any part of its file name), or the latest when `want` is empty.
+// Returns null when nothing matches.
+function resolveRaw(want) {
+  if (want && fs.existsSync(want) && fs.statSync(want).isFile()) return want;
+  let files = [];
+  try {
+    files = fs.readdirSync(RAW_DIR).filter((f) => f.endsWith('.log')).sort();
+  } catch {
+    return null;
+  }
+  const hit = want ? files.filter((f) => f.includes(path.basename(String(want)).replace(/\.log$/, ''))) : files;
+  return hit.length ? path.join(RAW_DIR, hit[hit.length - 1]) : null;
+}
+
 function expandTarget(toolName, toolInput) {
   const raw = RAW_DIR.replace(/\\/g, '/').toLowerCase();
+  // `tokenarmy expand [id] [--grep …]` counts too: the agent went back for something the compression hid.
+  if ((toolName === 'Bash' || toolName === 'PowerShell') && toolInput && typeof toolInput.command === 'string') {
+    const m = toolInput.command.match(/\btokenarmy(?:\.js)?["']?\s+expand\b((?:\s+(?!--)[^\s|;&]+)?)/);
+    if (m && /\s--list\b/.test(toolInput.command)) return null; // browsing the list is not an expand
+    if (m) {
+      const file = resolveRaw(m[1].trim().replace(/^["']|["']$/g, ''));
+      return (file && rawLogCommand(file)) || '?';
+    }
+  }
   const cand = [];
   if (toolName === 'Read' && toolInput && toolInput.file_path) cand.push(toolInput.file_path);
   if ((toolName === 'Bash' || toolName === 'PowerShell') && toolInput && toolInput.command) cand.push(...(toolInput.command.match(/[^\s"'`]+\.log/g) || []));
@@ -209,4 +232,4 @@ function writeRules(proposals) {
   return USER_FILTERS;
 }
 
-module.exports = { family, loadFilters, applyUserRules, isBypassed, autoBypassed, expandTarget, mine, writeRules, RAW_DIR, USER_FILTERS };
+module.exports = { family, loadFilters, applyUserRules, isBypassed, autoBypassed, expandTarget, resolveRaw, rawLogCommand, mine, writeRules, RAW_DIR, USER_FILTERS };

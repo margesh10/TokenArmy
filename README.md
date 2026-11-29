@@ -48,7 +48,8 @@ npm install -g tokenarmy   # Node ≥ 18, no dependencies
 tokenarmy audit       # 1. find where this project leaks tokens
 tokenarmy init --statusline   # 2. Claude Code: install the compression hook + live status line
                               #    (add --global for all projects)
-tokenarmy gain        # 3. see what you saved
+tokenarmy doctor      # 3. check the hook is installed and actually running
+tokenarmy gain        # 4. see what you saved
 ```
 
 ### 🤝 GitHub Copilot and Devin
@@ -318,7 +319,8 @@ Filter rules can never drop an error or failure line. Everything stays on your m
 | `tokenarmy pack <dir> --query "…" --budget N` | Retrieval packed under a hard token budget |
 | `tokenarmy graph <dir> --seed <file>` | Related files by import hops (graph-RAG for code) |
 | `tokenarmy count [file]` · `gain` | Estimates tokens · shows your local savings ledger |
-| `tokenarmy expand [id]` | Prints a saved raw output (the latest if no id) |
+| `tokenarmy expand [id]` | Prints a saved raw output (the latest if no id). `--grep <re>`, `--errors` or `--lines 120-180` print only those lines, numbered, with `--context N` around each hit; `--list` shows recent logs |
+| `tokenarmy doctor [--json]` | For Claude Code, Copilot and Devin: is the hook installed, has it actually run, when, and did it fail? Flags hook files pointing at a TokenArmy path that no longer exists, and hooks that run twice. Exits 1 on a problem |
 | `tokenarmy brief [dir] [--clear]` | The project brief stated at session start (commands that work, hot files, open failures, facts) |
 | `tokenarmy facts [dir] [--clear]` | Environment facts learned in this repository, and the block stated at session start |
 | `tokenarmy learn [--write]` | Shows auto-bypassed commands and proposes noise filters mined from your raw logs |
@@ -333,7 +335,8 @@ Filter rules can never drop an error or failure line. Everything stays on your m
 - **Respects the agent's choices.** If a command already narrows its output (`| tail`, `| grep`, `sed -n`, `Select-Object -First`…), only lossless cleanup is applied: colour codes and carriage-return spam go, no lines are cut.
 - **Re-reads are conservative.** A re-read is only shortened when the same agent read the same range of the same file within the last 10 minutes and no compaction has happened since. Reading with an explicit `limit` always returns the full file. If the agent re-reads a file in full right after a note, the note is counted as a miss, and a project that keeps missing stops getting notes.
 - **No secrets on disk.** Raw outputs and checkpoints are scanned before they are written: API keys, tokens, private keys, JWTs, passwords in URLs and `*_SECRET=`/`*_PASSWORD=` values become `[REDACTED:<kind>]`. What the agent sees is not changed.
-- **Easy to skip.** Add `# raw` to a command, set `TOKENARMY_OFF=1`, or turn off one layer: `TOKENARMY_READ_DEDUPE=0`, `TOKENARMY_SEARCH=0`, `TOKENARMY_JSON=0`, `TOKENARMY_LOOPGUARD=0`, `TOKENARMY_CHECKPOINT=0`, `TOKENARMY_FACTS=0`, `TOKENARMY_BRIEF=0`, `TOKENARMY_REDACT=0`.
+- **Easy to skip.** Add `# raw` to a command, set `TOKENARMY_OFF=1`, or turn off one layer: `TOKENARMY_READ_DEDUPE=0`, `TOKENARMY_SEARCH=0`, `TOKENARMY_JSON=0`, `TOKENARMY_LOOPGUARD=0`, `TOKENARMY_CHECKPOINT=0`, `TOKENARMY_FACTS=0`, `TOKENARMY_BRIEF=0`, `TOKENARMY_REDACT=0`, `TOKENARMY_HEARTBEAT=0`.
+- **You can check it runs.** Every hook writes a local heartbeat (`~/.tokenarmy/heartbeat.json`: agent, event, last run, last error). `tokenarmy doctor` reads it, so "installed" and "actually running" are never confused.
 - **Local only.** No network calls and no telemetry. The savings ledger is a local JSONL file.
 
 ## 💪 Why TokenArmy
@@ -367,7 +370,9 @@ Filter rules can never drop an error or failure line. Everything stays on your m
 - [x] Project brief at session start: test/build commands that work, open failures, hot files (local, no LLM)
 - [ ] Decisions from git history in the brief (commit messages that settle a rule)
 - [ ] Calibrate the token estimator against a real tokenizer (needs an API key; `tokenarmy calibrate`)
-- [ ] Live-verify the Copilot and Devin hooks in a real session (VS Code, Copilot CLI, Devin CLI)
+- [x] `tokenarmy doctor`: per-agent install check plus a heartbeat from every hook run
+- [x] `expand --grep / --errors / --lines`: take back only the part of a raw log that was needed
+- [ ] Live-verify the Copilot and Devin hooks in a real session (VS Code, Copilot CLI, Devin CLI); `tokenarmy doctor` now shows whether they fired
 - [ ] Codex and Gemini CLI native hooks
 
 ## 📚 Learn more

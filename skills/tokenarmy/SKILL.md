@@ -31,7 +31,7 @@ Never rewrite or shorten the user's own prompt or quoted text.
 5. Pipe long output through `| tail -n 50` or `| grep -E "error|fail"` when only the end or the errors matter.
 6. Don't read lock files, minified bundles, build output, logs or `node_modules`.
 7. Need a broad search across many files? Delegate to a subagent and keep only its conclusion.
-8. A `[tokenarmy]` marker says what hidden lines had in common ("INFO×200; no problem lines"). Trust it; open the raw log only when you need a line it does not describe.
+8. A `[tokenarmy]` marker says what hidden lines had in common ("INFO×200; no problem lines"). Trust it; open the raw log only when you need a line it does not describe, and then take only that part: `tokenarmy expand <id> --grep "<pattern>"`, `--errors` or `--lines 120-180`.
 9. "Environment facts" at session start were learned from earlier sessions here. Use the working form they name.
 
 ## Loop hygiene

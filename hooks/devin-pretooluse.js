@@ -60,8 +60,14 @@ if (require.main === module) {
     try {
       const out = handle(buf);
       if (out) process.stdout.write(JSON.stringify(out));
-    } catch {
-      /* a hook must never break the agent */
+      if (process.env.TOKENARMY_OFF !== '1') require('../src/heartbeat').beat('devin', 'PreToolUse', { script: __filename });
+    } catch (e) {
+      /* a hook must never break the agent; record the failure for `tokenarmy doctor` */
+      try {
+        require('../src/heartbeat').beat('devin', 'PreToolUse', { error: e, script: __filename });
+      } catch {
+        /* ignore */
+      }
     }
   });
 }

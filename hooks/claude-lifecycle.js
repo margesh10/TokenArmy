@@ -17,6 +17,8 @@ const agents = require('../src/agents');
 const stats = require('../src/stats');
 const { estimateTokens } = require('../src/tokens');
 
+let LAST = null; // agent + event this run handled, for the heartbeat
+
 function main(raw) {
   if (process.env.TOKENARMY_OFF === '1') return;
   let evt;
@@ -36,6 +38,7 @@ function main(raw) {
   const EVENTS = { sessionStart: 'SessionStart', preCompact: 'PreCompact', PostCompaction: 'PostCompaction' };
   const named = arg('--event') || evt.hook_event_name || evt.hookEventName;
   evt = { ...evt, session_id: evt.session_id || evt.sessionId, hook_event_name: EVENTS[named] || named, transcript_path: evt.transcript_path || evt.transcriptPath, cwd: evt.cwd || process.cwd() };
+  LAST = { agent, event: evt.hook_event_name || 'unknown', project: evt.cwd };
   const sid = evt.session_id;
   if (!sid) return;
   if (evt.hook_event_name === 'PostCompaction') {
@@ -87,9 +90,18 @@ let buf = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (d) => (buf += d));
 process.stdin.on('end', () => {
+  const hb = (error) => {
+    try {
+      if (LAST) require('../src/heartbeat').beat(LAST.agent, LAST.event, { error, project: LAST.project, script: __filename });
+    } catch {
+      /* ignore */
+    }
+  };
   try {
     main(buf);
-  } catch {
-    /* a hook must never break the agent */
+    hb();
+  } catch (e) {
+    /* a hook must never break the agent; record the failure for `tokenarmy doctor` */
+    hb(e);
   }
 });

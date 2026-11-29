@@ -35,7 +35,10 @@ Usage: tokenarmy <command> [args]
                                      Claude extras: terse skill, status line. Devin: --wrap runs
                                      known-noisy commands through 'tokenarmy run'
   gain                               Local savings ledger
-  expand [id|path]                   Print a saved raw output (latest if no id)
+  expand [id|path] [--grep <re>] [--errors] [--lines A-B] [--context N] [--list]
+                                     Print a saved raw output (latest if no id), or only the
+                                     matching lines, the error lines or a line range
+  doctor [--json]                    Is each agent's hook installed, and is it actually running?
   learn [--write]                    What it learned: auto-bypassed commands, proposed noise filters
   brief [dir] [--clear]              The project brief stated at session start
   facts [dir] [--clear]              Environment facts learned here (e.g. "pytest fails; python -m pytest works")
@@ -96,6 +99,7 @@ const commands = {
     const before = estimateTokens(raw);
     let out = before < 300 ? raw.replace(/\n$/, '') : squeeze(raw, { command: line });
     if (agent) {
+      require('../src/heartbeat').beat(agent, 'run', { project: process.cwd(), script: __filename });
       // Inside an agent: same contract as the hooks — raw copy on disk, its path in the output, ledger entry.
       const after = estimateTokens(out);
       if (out !== raw.replace(/\n$/, '')) {
@@ -300,23 +304,28 @@ const commands = {
     console.log(`\nStored in ${facts.file(dir)}. \`tokenarmy facts --clear\` forgets them; TOKENARMY_FACTS=0 turns this off.`);
   },
 
-  // Print a saved raw output: by path, by id prefix, or the latest one.
-  expand({ pos }) {
-    const learn = require('../src/learn');
-    let files = [];
-    try {
-      files = fs.readdirSync(learn.RAW_DIR).filter((f) => f.endsWith('.log')).sort();
-    } catch {
-      /* none yet */
+  // Print a saved raw output (by path, id or the latest), or only part of it.
+  expand({ pos, flags }) {
+    const ex = require('../src/expand');
+    if (flags.list) {
+      const rows = ex.list({ limit: typeof flags.list === 'string' && +flags.list > 0 ? +flags.list : 20 });
+      if (!rows.length) return console.log('No raw logs yet. They are saved whenever TokenArmy shortens an output.');
+      const age = (ms) => (ms < 3600e3 ? `${Math.max(1, Math.round(ms / 60e3))}m` : ms < 864e5 ? `${Math.round(ms / 3600e3)}h` : `${Math.round(ms / 864e5)}d`);
+      for (const r of rows) console.log(`${r.id}  ${age(r.age).padStart(4)}  ${String(r.tokens).padStart(6)} tok  ${r.cmd.slice(0, 70)}`);
+      return;
     }
-    const want = pos[0];
-    let file = want && fs.existsSync(want) ? want : null;
-    if (!file) {
-      const hit = want ? files.filter((f) => f.includes(path.basename(want).replace(/\.log$/, ''))) : files;
-      if (!hit.length) throw new Error(want ? `no raw log matching "${want}"` : 'no raw logs yet');
-      file = path.join(learn.RAW_DIR, hit[hit.length - 1]);
-    }
-    process.stdout.write(fs.readFileSync(file, 'utf8'));
+    const file = require('../src/learn').resolveRaw(pos[0]);
+    if (!file) throw new Error(pos[0] ? `no raw log matching "${pos[0]}" (see \`tokenarmy expand --list\`)` : 'no raw logs yet');
+    const out = ex.expand(file, { grep: typeof flags.grep === 'string' ? flags.grep : undefined, errors: !!flags.errors, lines: flags.lines, context: flags.context });
+    process.stdout.write(out.endsWith('\n') ? out : out + '\n');
+  },
+
+  doctor({ flags }) {
+    const doctor = require('../src/doctor');
+    const r = doctor.check();
+    if (flags.json) console.log(JSON.stringify(r, null, 2));
+    else console.log(doctor.render(r));
+    if (r.problems) process.exitCode = 1;
   },
 
   learn({ flags }) {

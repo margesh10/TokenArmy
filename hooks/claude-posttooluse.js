@@ -67,6 +67,7 @@ const gainOk = (before, after) => before - after >= before * MIN_GAIN;
 // The engine produces a Claude-shaped updatedToolOutput; src/agents.js turns it into each agent's reply.
 let RESULT = null;
 let AGENT = 'claude';
+let HANDLED = null; // agent this run handled (null: ignored or stood aside), for the heartbeat
 let PROJECT = '';
 const emit = (updatedToolOutput) => {
   RESULT = updatedToolOutput;
@@ -243,6 +244,7 @@ function devin(evt) {
 // Returns the JSON to print (or null). Exported for tests and other entry points.
 function handle(raw, agentHint) {
   RESULT = null;
+  HANDLED = null;
   if (env.TOKENARMY_OFF === '1') return null;
   let input;
   try {
@@ -254,6 +256,7 @@ function handle(raw, agentHint) {
   PROJECT = input.cwd || '';
   // Called from .claude/settings.json by another agent that has its own TokenArmy install: let that one run.
   if (!agentHint && AGENT !== 'claude' && require('../src/install').hasDedicatedInstall(AGENT, input.cwd)) return null;
+  HANDLED = AGENT;
   const evt = AGENT === 'copilot' ? agents.fromCopilot(input) : AGENT === 'devin' ? agents.fromDevin(input) : input;
   if (!evt) return null;
   const res = evt.tool_response;
@@ -273,7 +276,7 @@ function handle(raw, agentHint) {
   return agents.reply(AGENT, evt, RESULT);
 }
 
-module.exports = { handle };
+module.exports = { handle, handledAgent: () => HANDLED };
 
 if (require.main === module) {
   let buf = '';
@@ -285,8 +288,14 @@ if (require.main === module) {
       const i = process.argv.indexOf('--agent');
       const out = handle(buf, i > 0 ? process.argv[i + 1] : undefined);
       if (out) process.stdout.write(JSON.stringify(out));
-    } catch {
-      /* a hook must never break the agent */
+      if (HANDLED) require('../src/heartbeat').beat(HANDLED, 'PostToolUse', { project: PROJECT, script: __filename });
+    } catch (e) {
+      /* a hook must never break the agent; record the failure for `tokenarmy doctor` */
+      try {
+        require('../src/heartbeat').beat(HANDLED || AGENT, 'PostToolUse', { error: e, project: PROJECT, script: __filename });
+      } catch {
+        /* ignore */
+      }
     }
   });
 }
