@@ -2,6 +2,14 @@
 
 All notable changes to TokenArmy. Dates are release dates (YYYY-MM-DD).
 
+## Unreleased
+
+### Added
+- `tokenarmy doctor [--json]`: for Claude Code, GitHub Copilot and Devin, shows whether the hook is installed (project, global, plugin, or via `.claude/settings.json`), whether it has actually run, when, how often, and its last error. Flags hook files that point at a TokenArmy path that no longer exists (after an upgrade or a move), hooks that run twice (the plugin plus `tokenarmy init`), and Devin installs without `--wrap`. Exits 1 when it finds a problem.
+- Hook heartbeat: every hook entry point records agent, event, last run and last error in `~/.tokenarmy/heartbeat.json` (`TOKENARMY_HEARTBEAT=0` turns it off).
+- `tokenarmy expand` views: `--grep <re>`, `--errors` and `--lines A-B` print only those lines of a raw log, numbered, with `--context N` (default 2) and a 200-line cap; `--list [n]` lists recent raw logs with their command and size.
+- A `tokenarmy expand …` command run by the agent now counts as opening the raw log, so auto-bypass learns from it.
+
 ## 0.3.0 (2026-11-21)
 
 ### Added
