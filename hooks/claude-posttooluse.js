@@ -5,6 +5,7 @@
 //   Bash / PowerShell  noisy command output -> errors, failures, summaries (built-in + learned filters)
 //   Grep               long match lists -> grouped by file with counts
 //   Read               re-reading an unchanged file -> a short note; a changed file -> just the diff
+//   mcp__*             large JSON responses reshaped like `gh api` output; text left alone
 //   PostToolUseFailure a command that exited non-zero: loop guard, facts and brief only (Claude
 //                      Code does not let a hook replace a failed call's output)
 //
@@ -27,6 +28,7 @@ const { estimateTokens } = require('../src/tokens');
 const { compressSearch } = require('../src/search');
 const { crushJson } = require('../src/json');
 const { SIGNAL } = require('../src/squeeze-signal');
+const { isVerbatim } = require('../src/filters');
 const { diffLines } = require('../src/diff');
 const stats = require('../src/stats');
 const session = require('../src/session');
@@ -126,6 +128,11 @@ function shell(evt, res) {
   facts.observe(evt, cmd, `${stdout}\n${stderr}`);
   brief.observeCommand(evt, cmd, `${stdout}\n${stderr}`);
   const before = estimateTokens(stdout) + estimateTokens(stderr);
+  // Diffs, blame and printed files reach the agent exactly as they came (src/filters.js isVerbatim).
+  if (isVerbatim(cmd)) {
+    if (loop) emit({ ...res, stdout: stdout + loop });
+    return;
+  }
   if (before < MIN_TOKENS) {
     if (loop) emit({ ...res, stdout: stdout + loop });
     return;
@@ -233,6 +240,54 @@ function read(evt, res) {
   emit({ ...res, file: { ...file, content: replacement, numLines: replacement.split('\n').length } });
 }
 
+// MCP tools (mcp__<server>__<tool>): large JSON responses (issue lists, search hits, query rows)
+// get the same JSON reshaping as `curl`/`gh api` output. Text and markdown responses (a page, a
+// document) are left alone: that is content the agent asked to read. Claude Code ignores a
+// replacement whose shape differs from the tool's own, so only the text inside the response is
+// changed: a string, an array of {type:'text'} blocks, or an object with such a `content` array.
+const MCP_TOOL = /^mcp__/;
+function mapTexts(res, fn) {
+  if (typeof res === 'string') return fn(res);
+  if (Array.isArray(res)) return res.map((b) => (b && b.type === 'text' && typeof b.text === 'string' ? { ...b, text: fn(b.text) } : b));
+  if (res && typeof res === 'object' && Array.isArray(res.content)) return { ...res, content: mapTexts(res.content, fn) };
+  return res;
+}
+function textsOf(res) {
+  const out = [];
+  mapTexts(res, (t) => (out.push(t), t));
+  return out;
+}
+
+let MCP_REPLY = null;
+function mcp(evt, res) {
+  if (env.TOKENARMY_MCP === '0' || env.TOKENARMY_JSON === '0') return;
+  const texts = textsOf(res);
+  if (!texts.length) return;
+  const before = texts.reduce((n, t) => n + estimateTokens(t), 0);
+  if (before < MIN_TOKENS) return;
+  const fam = learn.family(evt.tool_name);
+  if (bypassed().has(fam)) return;
+  let changed = false;
+  const crushed = texts.map((t) => {
+    const c = estimateTokens(t) >= MIN_TOKENS ? crushJson(t) : null;
+    if (c != null) changed = true;
+    return c != null ? c : t;
+  });
+  if (!changed) return;
+  const after = crushed.reduce((n, t) => n + estimateTokens(t), 0);
+  if (!gainOk(before, after)) return;
+  const rawPath = saveRaw(evt.tool_name, texts.join('\n\n'));
+  record({ kind: 'hook:mcp', mode: 'json', family: fam, session: evt.session_id || undefined, cmd: evt.tool_name.slice(0, 80), before, after });
+  let i = 0;
+  const last = crushed.length - 1;
+  const updated = mapTexts(res, () => {
+    const t = crushed[i];
+    return i++ === last ? t + note(before, after, rawPath) : t;
+  });
+  // updatedToolOutput: Claude Code 2.1.121+ (all tools); updatedMCPToolOutput: earlier versions.
+  MCP_REPLY = { hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: updated, updatedMCPToolOutput: updated } };
+}
+
 // Devin can't take a replaced output, so only observe (facts, brief, raw-log opens) and pass
 // the loop-guard note along as extra context.
 function devin(evt) {
@@ -293,6 +348,11 @@ function handle(raw, agentHint) {
   const evt = AGENT === 'copilot' ? agents.fromCopilot(input) : AGENT === 'devin' ? agents.fromDevin(input) : input;
   if (!evt) return null;
   const res = evt.tool_response;
+  if (AGENT === 'claude' && MCP_TOOL.test(evt.tool_name || '') && res != null) {
+    MCP_REPLY = null;
+    mcp(evt, res);
+    return MCP_REPLY;
+  }
   if (!res || typeof res !== 'object') return null;
 
   // Opening one of our raw logs = the compression hid something. Record it, never compress it.

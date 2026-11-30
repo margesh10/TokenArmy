@@ -5,10 +5,14 @@ All notable changes to TokenArmy. Dates are release dates (YYYY-MM-DD).
 ## Unreleased
 
 ### Added
+- **MCP tool responses (Claude Code).** Large JSON from `mcp__*` tools (issue lists, search hits, query rows) gets the same reshaping as `gh api` output: items mentioning errors always shown, raw copy saved, `tokenarmy expand` to get it back. The response keeps its shape (string, content blocks, or an object with `content`), because Claude Code ignores a replacement of another shape. Text and markdown responses are left alone. `TOKENARMY_MCP=0` turns it off.
 - `tokenarmy doctor [--json]`: for Claude Code, GitHub Copilot and Devin, shows whether the hook is installed (project, global, plugin, or via `.claude/settings.json`), whether it has actually run, when, how often, and its last error. Flags hook files that point at a TokenArmy path that no longer exists (after an upgrade or a move), hooks that run twice (the plugin plus `tokenarmy init`), and Devin installs without `--wrap`. Exits 1 when it finds a problem.
 - Hook heartbeat: every hook entry point records agent, event, last run and last error in `~/.tokenarmy/heartbeat.json` (`TOKENARMY_HEARTBEAT=0` turns it off).
 - `tokenarmy expand` views: `--grep <re>`, `--errors` and `--lines A-B` print only those lines of a raw log, numbered, with `--context N` (default 2) and a 200-line cap; `--list [n]` lists recent raw logs with their command and size.
 - A `tokenarmy expand …` command run by the agent now counts as opening the raw log, so auto-bypass learns from it.
+
+### Changed
+- **Diffs and printed files are no longer compressed.** `git diff`, `git show`, `git log -p`, `git blame` and `cat`/`type`/`Get-Content`/`bat`/`nl` reach the agent exactly as they came, in the hook, `tokenarmy run` and `squeeze --cmd`, and Devin `--wrap` no longer wraps them. GitHub found that compressing `git diff` made agents reopen the original and cost more overall; an agent about to edit a file also needs its real lines. `TOKENARMY_DIFF=compact` restores the compact diff.
 
 ### Fixed
 - **Claude Code: failed commands were invisible.** Claude Code sends a command that exits non-zero only to `PostToolUseFailure`, which TokenArmy did not register. So on Claude Code the loop guard never fired, facts such as "`pytest` fails here; `python -m pytest` works" never formed (exit 127), and the brief never listed open failures. The plugin and `tokenarmy init` now register `PostToolUseFailure` for Bash/PowerShell, and the answer names that event, as Claude Code requires. Claude Code ignores replaced output on that event, so a failed command's output is still not shortened there; the README says so.
