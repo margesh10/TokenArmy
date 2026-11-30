@@ -66,6 +66,7 @@ Add `--global` to install for every project (`~/.copilot/hooks/` or Devin's user
 | | Claude Code | GitHub Copilot | Devin |
 |---|:---:|:---:|:---:|
 | Command output (tests, installs, builds, git, docker, JSON) | ✅ | ✅ | ✅ with `--wrap` |
+| Output of a command that **failed** (non-zero exit) | Not yet ¹ | ✅ | ✅ with `--wrap` |
 | Search results grouped by file | ✅ | ✅ | ✅ `grep`/`rg` with `--wrap` |
 | File re-reads → note or diff | ✅ | ✅ | — |
 | Loop guard on repeated failures | ✅ | ✅ | ✅ |
@@ -76,6 +77,7 @@ Add `--global` to install for every project (`~/.copilot/hooks/` or Devin's user
 
 One engine serves all three: the hook recognises which agent called it and answers in that agent's format. Where a cell is empty, the agent's hook system has no way to do it today:
 
+- ¹ **Claude Code** sends a command that exits non-zero to a separate `PostToolUseFailure` event, and a hook can't replace the output there yet ([anthropics/claude-code#77180](https://github.com/anthropics/claude-code/issues/77180)). So on Claude Code a failing test run or build reaches the model in full. TokenArmy still handles that event: the loop guard, learned facts and the project brief see every failure. Passing runs, installs, git, searches and re-reads are shortened as usual.
 - **Copilot** replaces a tool result through `modifiedResult`, so it gets the full set. Its compaction event can't add context, so the checkpoint is Claude Code only.
 - **Devin** hooks can't change a tool's output after it runs. With `--wrap`, known-noisy shell commands (tests, installs, builds, `git log/diff/push`, `docker`, searches) run through `tokenarmy run`: the same command, the same exit code, compressed output, raw copy on disk. Commands that change shell state (`cd`, `export`, `source`…), commands you already narrowed (`| tail`) and anything interactive are never wrapped. Without `--wrap`, Devin gets the brief, facts and loop guard only.
 - Both agents also read `.claude/settings.json`. If you install for Claude Code and for Copilot or Devin in the same project, each tool call is still handled exactly once.
@@ -154,7 +156,7 @@ Time:        18.442 s
 </td></tr>
 </table>
 
-The failure, the expected and received values, the code frame and the stack location all survive. The full raw output is saved to `~/.tokenarmy/raw/`, and its path is appended, so the agent can open it if it ever needs more.
+The failure, the expected and received values, the code frame and the stack location all survive. (On Claude Code, a run that exits non-zero isn't shortened yet; see [¹](#-github-copilot-and-devin).) The full raw output is saved to `~/.tokenarmy/raw/`, and its path is appended, so the agent can open it if it ever needs more.
 
 <details>
 <summary><b>More examples</b>: npm install, tsc, git log, CLAUDE.md</summary>
@@ -373,6 +375,8 @@ Filter rules can never drop an error or failure line. Everything stays on your m
 - [x] `tokenarmy doctor`: per-agent install check plus a heartbeat from every hook run
 - [x] `expand --grep / --errors / --lines`: take back only the part of a raw log that was needed
 - [ ] Live-verify the Copilot and Devin hooks in a real session (VS Code, Copilot CLI, Devin CLI); `tokenarmy doctor` now shows whether they fired
+- [x] Claude Code `PostToolUseFailure`: loop guard, facts and brief see failed commands
+- [ ] Shorten failed-command output on Claude Code once hooks can replace it (#77180), or as an opt-in `--wrap` like Devin's
 - [ ] Codex and Gemini CLI native hooks
 
 ## 📚 Learn more

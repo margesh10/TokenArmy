@@ -10,6 +10,10 @@ All notable changes to TokenArmy. Dates are release dates (YYYY-MM-DD).
 - `tokenarmy expand` views: `--grep <re>`, `--errors` and `--lines A-B` print only those lines of a raw log, numbered, with `--context N` (default 2) and a 200-line cap; `--list [n]` lists recent raw logs with their command and size.
 - A `tokenarmy expand …` command run by the agent now counts as opening the raw log, so auto-bypass learns from it.
 
+### Fixed
+- **Claude Code: failed commands were invisible.** Claude Code sends a command that exits non-zero only to `PostToolUseFailure`, which TokenArmy did not register. So on Claude Code the loop guard never fired, facts such as "`pytest` fails here; `python -m pytest` works" never formed (exit 127), and the brief never listed open failures. The plugin and `tokenarmy init` now register `PostToolUseFailure` for Bash/PowerShell, and the answer names that event, as Claude Code requires. Claude Code ignores replaced output on that event, so a failed command's output is still not shortened there; the README says so.
+- The project brief shortened `npm run lint` to `npm run`, which merged different scripts into one entry. It now keeps the script name after `run`/`exec`.
+
 ## 0.3.0 (2026-11-21)
 
 ### Added

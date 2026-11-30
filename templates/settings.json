@@ -26,6 +26,14 @@
           { "type": "command", "command": "node \"<ABSOLUTE_PATH_TO>/TokenArmy/hooks/claude-posttooluse.js\"", "timeout": 10 }
         ]
       }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          { "type": "command", "command": "node \"<ABSOLUTE_PATH_TO>/TokenArmy/hooks/claude-posttooluse.js\"", "timeout": 10 }
+        ]
+      }
     ]
   }
 }

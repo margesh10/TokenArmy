@@ -87,7 +87,9 @@ function observeCommand(evt, cmd, text) {
   const db = load(evt.cwd);
   const sid = evt.session_id;
   const bad = failureLine(text);
-  const fam = norm.split(' ').slice(0, 2).join(' ');
+  // `npm run lint` and `npm run build` are different checks: keep the script name after run/exec.
+  const w = norm.split(' ');
+  const fam = w.slice(0, /^(run|exec|run-script)$/.test(w[1] || '') ? 3 : 2).join(' ');
   if (!bad) {
     const c = db.commands[norm] || (db.commands[norm] = { sessions: [] });
     c.sessions = addSession(c.sessions, sid);
