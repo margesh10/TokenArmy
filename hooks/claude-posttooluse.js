@@ -5,6 +5,8 @@
 //   Bash / PowerShell  noisy command output -> errors, failures, summaries (built-in + learned filters)
 //   Grep               long match lists -> grouped by file with counts
 //   Read               re-reading an unchanged file -> a short note; a changed file -> just the diff
+//   PostToolUseFailure a command that exited non-zero: loop guard, facts and brief only (Claude
+//                      Code does not let a hook replace a failed call's output)
 //
 // Why PostToolUse (and not rewriting commands in a PreToolUse hook)?
 //   - The command the user approved is exactly the command that runs.
@@ -68,6 +70,7 @@ const gainOk = (before, after) => before - after >= before * MIN_GAIN;
 let RESULT = null;
 let AGENT = 'claude';
 let HANDLED = null; // agent this run handled (null: ignored or stood aside), for the heartbeat
+let HANDLED_EVENT = 'PostToolUse';
 let PROJECT = '';
 const emit = (updatedToolOutput) => {
   RESULT = updatedToolOutput;
@@ -241,10 +244,36 @@ function devin(evt) {
   return loopNote(evt, cmd, text).trim();
 }
 
+// Claude Code reports a command that exited non-zero (and other failed calls) only as
+// PostToolUseFailure, with the text the model saw in `error` ("Exit code 1\n<output>") and no
+// tool_response. It ignores updatedToolOutput there, so a failed command's output cannot be
+// shortened. What still works: the loop guard, learned facts and the brief all depend on seeing
+// failures, and the loop-guard note can go back as additionalContext. The answer must name
+// PostToolUseFailure, or Claude Code drops it.
+const FAILURE_EVENT = 'PostToolUseFailure';
+const isFailurePayload = (input) => input.hook_event_name === FAILURE_EVENT || (input.tool_response == null && input.tool_result == null && typeof input.error === 'string' && !!input.tool_name);
+
+function failure(evt) {
+  if (evt.tool_name !== 'Bash' && evt.tool_name !== 'PowerShell') return null;
+  const cmd = (evt.tool_input && evt.tool_input.command) || '';
+  if (!cmd || /#\s*raw\b/.test(cmd)) return null;
+  if (learn.expandTarget(evt.tool_name, evt.tool_input)) return null; // e.g. a grep over a raw log that found nothing
+  // Move the leading "Exit code N" to the end: the first real error line should be the loop
+  // guard's signature, and the exit code still marks the run as failed when nothing else does.
+  const raw = String(evt.error || '');
+  const m = raw.match(/^\s*Exit code (\d+)\s*\n?/i);
+  const text = m ? `${raw.slice(m[0].length)}\nexit code ${m[1]}` : raw;
+  facts.observe(evt, cmd, text);
+  brief.observeCommand(evt, cmd, text);
+  const loop = loopNote(evt, cmd, text).trim();
+  return loop ? { hookSpecificOutput: { hookEventName: FAILURE_EVENT, additionalContext: loop } } : null;
+}
+
 // Returns the JSON to print (or null). Exported for tests and other entry points.
 function handle(raw, agentHint) {
   RESULT = null;
   HANDLED = null;
+  HANDLED_EVENT = 'PostToolUse';
   if (env.TOKENARMY_OFF === '1') return null;
   let input;
   try {
@@ -257,6 +286,10 @@ function handle(raw, agentHint) {
   // Called from .claude/settings.json by another agent that has its own TokenArmy install: let that one run.
   if (!agentHint && AGENT !== 'claude' && require('../src/install').hasDedicatedInstall(AGENT, input.cwd)) return null;
   HANDLED = AGENT;
+  if (AGENT === 'claude' && isFailurePayload(input)) {
+    HANDLED_EVENT = FAILURE_EVENT;
+    return failure(input);
+  }
   const evt = AGENT === 'copilot' ? agents.fromCopilot(input) : AGENT === 'devin' ? agents.fromDevin(input) : input;
   if (!evt) return null;
   const res = evt.tool_response;
@@ -288,11 +321,11 @@ if (require.main === module) {
       const i = process.argv.indexOf('--agent');
       const out = handle(buf, i > 0 ? process.argv[i + 1] : undefined);
       if (out) process.stdout.write(JSON.stringify(out));
-      if (HANDLED) require('../src/heartbeat').beat(HANDLED, 'PostToolUse', { project: PROJECT, script: __filename });
+      if (HANDLED) require('../src/heartbeat').beat(HANDLED, HANDLED_EVENT, { project: PROJECT, script: __filename });
     } catch (e) {
       /* a hook must never break the agent; record the failure for `tokenarmy doctor` */
       try {
-        require('../src/heartbeat').beat(HANDLED || AGENT, 'PostToolUse', { error: e, project: PROJECT, script: __filename });
+        require('../src/heartbeat').beat(HANDLED || AGENT, HANDLED_EVENT, { error: e, project: PROJECT, script: __filename });
       } catch {
         /* ignore */
       }

@@ -232,6 +232,7 @@ const commands = {
     fs.writeFileSync(file, JSON.stringify(s, null, 2) + '\n');
     console.log(`${upgraded ? 'Updated' : 'Installed'} TokenArmy hooks in ${file}`);
     console.log('  PostToolUse  Bash/PowerShell output, Grep results, Read re-reads');
+    console.log('  PostToolUseFailure  failed commands: loop guard, learned facts, brief');
     console.log('  PreCompact + SessionStart  checkpoint that survives compaction');
     if (flags.statusline) {
       const cli = path.resolve(__filename).replace(/\\/g, '/');
