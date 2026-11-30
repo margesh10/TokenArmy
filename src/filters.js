@@ -294,9 +294,22 @@ const RULES = [
   { name: 'listing', cmd: /^\s*(ls|dir|find|tree|Get-ChildItem|gci)\b/, fn: listing },
 ];
 
+// Output the agent reads as source: diffs, blame and printed files. Kept exactly as it came:
+// GitHub found that compressing `git diff` made Copilot agents reopen the original, costing more
+// than it saved (github.blog, "How we make AI coding more cost efficient…"), and an agent that is
+// about to edit a file must see its real lines. TOKENARMY_DIFF=compact restores the compact diff.
+const VERBATIM = /^\s*(?:(?:\w+=\S*\s+)*)(?:git\s+(?:-c\s+\S+\s+|-C\s+\S+\s+)*(?:diff|show|blame|annotate|log\b(?=.*\s(?:-p|--patch|-u)\b))\b(?!.*(?:--stat|--name-only|--name-status|--numstat|--shortstat|--summary|--compact-summary|--oneline))|cat|type|bat|batcat|nl|Get-Content|gc)\b/i;
+const compactDiff = () => process.env.TOKENARMY_DIFF === 'compact';
+function isVerbatim(command) {
+  if (!command || !VERBATIM.test(command)) return false;
+  if (compactDiff() && /\bgit\b[^|;&]*\b(diff|show)\b/.test(command)) return false;
+  // `cat build.log | grep …` or `cat a && npm test`: only the first command is a file print.
+  return !/[|;&]|&&/.test(command.replace(/^[^|;&]*?(['"]).*?\1/, ''));
+}
+
 function detectFilter(command) {
   if (!command) return null;
-  return RULES.find((r) => r.cmd.test(command)) || null;
+  return RULES.find((r) => r.cmd.test(command) && (r.name !== 'git-diff' || compactDiff())) || null;
 }
 
 function applyFilter(command, output) {
@@ -317,4 +330,4 @@ function applyFilter(command, output) {
   }
 }
 
-module.exports = { applyFilter, detectFilter, RULES, gitStatus, gitLog, packageInstall, testRunner, listing, compilerDiagnostics, dockerBuild, lintCodes, buildProgress, gitDiff, gitTransfer, bigTable, terraformPlan };
+module.exports = { applyFilter, detectFilter, RULES, gitStatus, gitLog, packageInstall, testRunner, listing, compilerDiagnostics, dockerBuild, lintCodes, buildProgress, gitDiff, gitTransfer, bigTable, terraformPlan, isVerbatim };

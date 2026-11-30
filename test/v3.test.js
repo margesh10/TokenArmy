@@ -21,11 +21,18 @@ function hook(evt, home) {
   return r.stdout ? JSON.parse(r.stdout) : null;
 }
 
-test('git diff: headers stripped, one context line around changes', () => {
+test('git diff (TOKENARMY_DIFF=compact only): headers stripped, one context line around changes', () => {
   const body = Array.from({ length: 30 }, (_, i) => ` unchanged line ${i}`);
   body.splice(15, 0, '-old value', '+new value');
   const diff = ['diff --git a/src/app.js b/src/app.js', 'index 1a2b3c4..5d6e7f8 100644', '--- a/src/app.js', '+++ b/src/app.js', '@@ -1,31 +1,31 @@ function main() {', ...body].join('\n');
-  const out = applyFilter('git diff', diff);
+  assert.strictEqual(applyFilter('git diff', diff), null, 'off by default: diffs are verbatim');
+  process.env.TOKENARMY_DIFF = 'compact';
+  let out;
+  try {
+    out = applyFilter('git diff', diff);
+  } finally {
+    delete process.env.TOKENARMY_DIFF;
+  }
   assert.match(out, /^=== src\/app\.js/);
   assert.ok(!/index 1a2b3c4|^--- a\/|^\+\+\+ b\//m.test(out));
   assert.match(out, / unchanged line 14\n-old value\n\+new value\n unchanged line 15/);

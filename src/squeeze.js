@@ -171,6 +171,7 @@ function smartTruncate(lines, maxLines = 120, ctx = 2) {
 
 function squeeze(text, opts = {}) {
   const { maxLines = 120, filters = true, command = '' } = opts;
+  if (command && require('./filters').isVerbatim(command)) return String(text || ''); // see filters.isVerbatim
   let s = collapseCarriageReturns(stripAnsi(String(text || '')).replace(/\r\n/g, '\n'));
   if (filters) {
     const { applyFilter } = require('./filters');

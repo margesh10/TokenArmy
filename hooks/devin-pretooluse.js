@@ -4,7 +4,7 @@
 //
 // Devin's hooks can't replace a tool's output after it runs, but a PreToolUse hook may rewrite the
 // tool's input (hookSpecificOutput.updatedInput). So for known-noisy shell commands only (tests,
-// installs, builds, git log/diff/push, docker, searches) we run the exact same command through
+// installs, builds, git log/push, docker, searches) we run the exact same command through
 // `tokenarmy run --b64 …`, which executes it unchanged in a shell, keeps the exit code, saves the
 // raw output, and prints the compressed version.
 //

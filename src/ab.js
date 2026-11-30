@@ -30,7 +30,7 @@ function hooksSettings() {
   const node = (f) => `node "${path.join(REPO, 'hooks', f).replace(/\\/g, '/')}"`;
   return {
     hooks: {
-      PostToolUse: [{ matcher: 'Bash|PowerShell|Read|Grep', hooks: [{ type: 'command', command: node('claude-posttooluse.js'), timeout: 10 }] }],
+      PostToolUse: [{ matcher: 'Bash|PowerShell|Read|Grep|mcp__.*', hooks: [{ type: 'command', command: node('claude-posttooluse.js'), timeout: 10 }] }],
       // A command that exits non-zero arrives only here (loop guard, facts, brief; output can't be replaced).
       PostToolUseFailure: [{ matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: node('claude-posttooluse.js'), timeout: 10 }] }],
       PreCompact: [{ hooks: [{ type: 'command', command: node('claude-lifecycle.js'), timeout: 10 }] }],

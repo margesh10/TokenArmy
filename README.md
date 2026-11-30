@@ -68,6 +68,7 @@ Add `--global` to install for every project (`~/.copilot/hooks/` or Devin's user
 | Command output (tests, installs, builds, git, docker, JSON) | ✅ | ✅ | ✅ with `--wrap` |
 | Output of a command that **failed** (non-zero exit) | Not yet ¹ | ✅ | ✅ with `--wrap` |
 | Search results grouped by file | ✅ | ✅ | ✅ `grep`/`rg` with `--wrap` |
+| Large JSON responses from MCP tools (issue lists, search hits, query rows) | ✅ | Not yet | Not yet |
 | File re-reads → note or diff | ✅ | ✅ | — |
 | Loop guard on repeated failures | ✅ | ✅ | ✅ |
 | Project brief and learned facts at session start | ✅ | ✅ | ✅ |
@@ -79,7 +80,7 @@ One engine serves all three: the hook recognises which agent called it and answe
 
 - ¹ **Claude Code** sends a command that exits non-zero to a separate `PostToolUseFailure` event, and a hook can't replace the output there yet ([anthropics/claude-code#77180](https://github.com/anthropics/claude-code/issues/77180)). So on Claude Code a failing test run or build reaches the model in full. TokenArmy still handles that event: the loop guard, learned facts and the project brief see every failure. Passing runs, installs, git, searches and re-reads are shortened as usual.
 - **Copilot** replaces a tool result through `modifiedResult`, so it gets the full set. Its compaction event can't add context, so the checkpoint is Claude Code only.
-- **Devin** hooks can't change a tool's output after it runs. With `--wrap`, known-noisy shell commands (tests, installs, builds, `git log/diff/push`, `docker`, searches) run through `tokenarmy run`: the same command, the same exit code, compressed output, raw copy on disk. Commands that change shell state (`cd`, `export`, `source`…), commands you already narrowed (`| tail`) and anything interactive are never wrapped. Without `--wrap`, Devin gets the brief, facts and loop guard only.
+- **Devin** hooks can't change a tool's output after it runs. With `--wrap`, known-noisy shell commands (tests, installs, builds, `git log/push`, `docker`, searches) run through `tokenarmy run`: the same command, the same exit code, compressed output, raw copy on disk. Commands that change shell state (`cd`, `export`, `source`…), commands you already narrowed (`| tail`) and anything interactive are never wrapped. Without `--wrap`, Devin gets the brief, facts and loop guard only.
 - Both agents also read `.claude/settings.json`. If you install for Claude Code and for Copilot or Devin in the same project, each tool call is still handled exactly once.
 
 ### 📟 Live status line
@@ -266,8 +267,8 @@ Twelve layers, each targeting a different place tokens leak:
 
 | Layer | Where tokens leak | TokenArmy |
 |---|---|---|
-| **Tool output** | Tests, installs, builds, git: resent every turn | PostToolUse hook on Bash/PowerShell, `run`, `squeeze`. Filters for test runners (jest, vitest, pytest, go test, cargo test/nextest, bun, deno, playwright…), installs, tsc/eslint/mypy, ruff/flake8 (grouped by rule), cargo/maven/gradle progress, terraform/tofu plan, docker build, `git status/log/diff/push/pull`, `docker ps`/`kubectl get` (unhealthy rows first) |
-| **JSON output** | `curl`, `gh api`, `kubectl -o json`, `aws`: hundreds of near-identical objects | Arrays of objects become one header + rows; long arrays/strings trimmed with counts; items mentioning errors always shown |
+| **Tool output** | Tests, installs, builds, git: resent every turn | PostToolUse hook on Bash/PowerShell, `run`, `squeeze`. Filters for test runners (jest, vitest, pytest, go test, cargo test/nextest, bun, deno, playwright…), installs, tsc/eslint/mypy, ruff/flake8 (grouped by rule), cargo/maven/gradle progress, terraform/tofu plan, docker build, `git status/log/push/pull`, `docker ps`/`kubectl get` (unhealthy rows first) |
+| **JSON output** | `curl`, `gh api`, `kubectl -o json`, `aws` and MCP tools (`mcp__*`, Claude Code): hundreds of near-identical objects | Arrays of objects become one header + rows; long arrays/strings trimmed with counts; items mentioning errors always shown |
 | **Hidden lines** | A bare "200 lines omitted" makes the agent open the raw log to check | Every elision marker says what the hidden lines had in common: `INFO×200; status: 200×196 404×4; ms=3..812; no problem lines` |
 | **Retry loops** | Re-running the same failing command | At the 3rd identical failure in a session (then every 3rd), a one-line note redirects the agent to a different hypothesis. It never tells it to stop |
 | **Rediscovery** | Every session re-learns how to run the tests, which files matter, and that `pytest` is missing here but `python -m pytest` works | A project brief at session start: commands that ran clean, files read in most sessions, failures still open, and environment facts, each with its session count ([below](#-it-learns-from-your-sessions-locally)) |
@@ -333,11 +334,12 @@ Filter rules can never drop an error or failure line. Everything stays on your m
 - **Never rewrites or auto-approves commands.** It compresses *after* the command runs and never returns `permissionDecision`, so your permission prompts stay exactly as they are.
 - **Recoverable.** Every compressed output keeps a full raw copy on disk, and its path goes into the output.
 - **Errors are never dropped.** Lines with error, fail, panic, traceback, assert and similar words always survive. If a filter would lose one, it falls back to the generic compressor.
+- **Diffs and files are passed through untouched.** `git diff`, `git show`, `git log -p`, `git blame` and printed files (`cat`, `type`, `Get-Content`, `bat`, `nl`) reach the agent exactly as they came. GitHub found that compressing `git diff` made Copilot agents reopen the original, costing more than it saved, and an agent about to edit a file needs its real lines. `TOKENARMY_DIFF=compact` brings back the compact diff. MCP responses that are text or markdown (a page, a document) are left alone too; only large JSON is reshaped.
 - **Code is never changed.** Slop removal and prompt compression mask fenced code, inline code, URLs and quoted strings first.
 - **Respects the agent's choices.** If a command already narrows its output (`| tail`, `| grep`, `sed -n`, `Select-Object -First`…), only lossless cleanup is applied: colour codes and carriage-return spam go, no lines are cut.
 - **Re-reads are conservative.** A re-read is only shortened when the same agent read the same range of the same file within the last 10 minutes and no compaction has happened since. Reading with an explicit `limit` always returns the full file. If the agent re-reads a file in full right after a note, the note is counted as a miss, and a project that keeps missing stops getting notes.
 - **No secrets on disk.** Raw outputs and checkpoints are scanned before they are written: API keys, tokens, private keys, JWTs, passwords in URLs and `*_SECRET=`/`*_PASSWORD=` values become `[REDACTED:<kind>]`. What the agent sees is not changed.
-- **Easy to skip.** Add `# raw` to a command, set `TOKENARMY_OFF=1`, or turn off one layer: `TOKENARMY_READ_DEDUPE=0`, `TOKENARMY_SEARCH=0`, `TOKENARMY_JSON=0`, `TOKENARMY_LOOPGUARD=0`, `TOKENARMY_CHECKPOINT=0`, `TOKENARMY_FACTS=0`, `TOKENARMY_BRIEF=0`, `TOKENARMY_REDACT=0`, `TOKENARMY_HEARTBEAT=0`.
+- **Easy to skip.** Add `# raw` to a command, set `TOKENARMY_OFF=1`, or turn off one layer: `TOKENARMY_READ_DEDUPE=0`, `TOKENARMY_SEARCH=0`, `TOKENARMY_JSON=0`, `TOKENARMY_LOOPGUARD=0`, `TOKENARMY_CHECKPOINT=0`, `TOKENARMY_FACTS=0`, `TOKENARMY_BRIEF=0`, `TOKENARMY_REDACT=0`, `TOKENARMY_HEARTBEAT=0`, `TOKENARMY_MCP=0`.
 - **You can check it runs.** Every hook writes a local heartbeat (`~/.tokenarmy/heartbeat.json`: agent, event, last run, last error). `tokenarmy doctor` reads it, so "installed" and "actually running" are never confused.
 - **Local only.** No network calls and no telemetry. The savings ledger is a local JSONL file.
 
@@ -377,6 +379,9 @@ Filter rules can never drop an error or failure line. Everything stays on your m
 - [ ] Live-verify the Copilot and Devin hooks in a real session (VS Code, Copilot CLI, Devin CLI); `tokenarmy doctor` now shows whether they fired
 - [x] Claude Code `PostToolUseFailure`: loop guard, facts and brief see failed commands
 - [ ] Shorten failed-command output on Claude Code once hooks can replace it (#77180), or as an opt-in `--wrap` like Devin's
+- [x] MCP tool responses (Claude Code): large JSON reshaped, text left alone
+- [x] Diffs, blame and printed files passed through untouched (`TOKENARMY_DIFF=compact` to opt back in)
+- [ ] MCP responses on Copilot and Devin
 - [ ] Codex and Gemini CLI native hooks
 
 ## 📚 Learn more
