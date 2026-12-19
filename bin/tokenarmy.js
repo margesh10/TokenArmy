@@ -29,6 +29,12 @@ Usage: tokenarmy <command> [args]
   graph <dir> --seed <file> [--hops 2]
                                      Files related to <file> via imports (graph-RAG)
   audit [dir] [--json]               Find where this project/agent setup wastes tokens
+  setup [--agent claude,copilot,devin] [--no-wrap] [--no-statusline]
+                                     One step: finds the coding agents on this machine and turns
+                                     TokenArmy on for all of them, in every project and session
+  setup --team                       Commit-safe .claude/settings.json: everyone who opens this
+                                     repo in Claude Code gets the TokenArmy plugin
+  uninstall [--project]              Take TokenArmy out of every agent (keeps your other settings)
   init [--agent claude|copilot|devin|all] [--global] [--skill] [--statusline] [--wrap]
                                      Install the hooks for Claude Code (default), GitHub Copilot
                                      (VS Code agent mode + Copilot CLI) or Devin (CLI/Desktop);
@@ -198,6 +204,38 @@ const commands = {
     if (r.perTurnSavings) console.log(`\nEstimated recoverable: ~${formatTokens(r.perTurnSavings)} tokens per request.`);
   },
 
+  setup({ flags }) {
+    const su = require('../src/setup');
+    if (flags.team) {
+      const r = su.setupTeam();
+      console.log(`Wrote the TokenArmy plugin settings to ${r.file}`);
+      if (r.moved) console.log(`  Took ${r.moved} machine-specific TokenArmy entr${r.moved === 1 ? 'y' : 'ies'} out of it (they would break on other machines).`);
+      console.log('  Commit it. Everyone who opens this repository in Claude Code (and trusts the folder) gets the plugin.');
+      console.log('  Whole organisation instead: an owner pastes this into claude.ai › Organization settings › Claude Code › Managed settings:');
+      console.log(su.managedSnippet().replace(/^/gm, '    '));
+      console.log('  Copilot and Devin users: run the one-line installer from the README once on each machine.');
+      return;
+    }
+    const agents = typeof flags.agent === 'string' ? flags.agent.split(',').map((a) => a.trim().toLowerCase()).filter((a) => a && a !== 'all') : [];
+    const r = su.setup({ agents, wrap: !flags['no-wrap'] && process.platform !== 'win32', statusline: !flags['no-statusline'] });
+    console.log('TokenArmy is on for every project on this machine:\n');
+    for (const d of r.done) {
+      console.log(`  ✓ ${d.label.padEnd(15)} ${d.file}${d.reason && d.reason !== 'asked for' && d.reason !== 'default' ? `  (${d.reason})` : ''}`);
+      for (const n of d.notes) console.log(`      ${n}`);
+    }
+    const names = { claude: 'Claude Code', copilot: 'GitHub Copilot', devin: 'Devin' };
+    if (r.skipped.length) console.log(`\n  Not found: ${r.skipped.map((a) => names[a]).join(', ')}. Installed one later? Run \`tokenarmy setup\` again.`);
+    console.log('\nStart a new session in your agent and work as usual: every command, search and file read is handled from now on.');
+    console.log('Check it anytime: `tokenarmy doctor` (is it running?) and `tokenarmy gain` (what it saved). Undo: `tokenarmy uninstall`.');
+  },
+
+  uninstall({ flags }) {
+    const r = require('../src/setup').uninstall({ cwd: flags.project ? process.cwd() : null });
+    if (!r.removed.length) return console.log('Nothing to remove: no TokenArmy hooks found' + (flags.project ? '.' : ' in your user settings (add --project for this folder).'));
+    for (const f of r.removed) console.log(`Removed TokenArmy from ${f}`);
+    console.log('Your other settings are unchanged (a .bak copy sits next to each file). The Claude Code plugin, if installed, is removed with `/plugin uninstall tokenarmy@tokenarmy`.');
+  },
+
   init({ flags }) {
     const agentsWanted = String(flags.agent || 'claude').toLowerCase().split(',');
     const all = agentsWanted.includes('all');
@@ -213,44 +251,15 @@ const commands = {
       return;
     }
     const base = flags.global ? path.join(os.homedir(), '.claude') : path.join(process.cwd(), '.claude');
-    const file = path.join(base, 'settings.json');
-    fs.mkdirSync(base, { recursive: true });
-    let s = {};
-    if (fs.existsSync(file)) {
-      s = JSON.parse(fs.readFileSync(file, 'utf8'));
-      fs.writeFileSync(file + '.bak', JSON.stringify(s, null, 2));
-    }
-    // Replace any older TokenArmy entries (e.g. a Bash-only matcher) with the current set; keep everything else.
-    const ours = (entry) => /claude-(posttooluse|lifecycle)\.js/.test(JSON.stringify(entry));
-    s.hooks = s.hooks || {};
-    let upgraded = false;
-    for (const [event, entries] of Object.entries(require('../src/ab').hooksSettings().hooks)) {
-      const cur = s.hooks[event] || [];
-      if (cur.some(ours)) upgraded = true;
-      s.hooks[event] = [...cur.filter((e) => !ours(e)), ...entries];
-    }
-    fs.writeFileSync(file, JSON.stringify(s, null, 2) + '\n');
-    console.log(`${upgraded ? 'Updated' : 'Installed'} TokenArmy hooks in ${file}`);
+    const r = inst.installClaude({ base, statusline: !!flags.statusline, skill: !!flags.skill });
+    console.log(`${r.upgraded ? 'Updated' : 'Installed'} TokenArmy hooks in ${r.file}`);
     console.log('  PostToolUse  Bash/PowerShell output, Grep results, Read re-reads');
     console.log('  PostToolUseFailure  failed commands: loop guard, learned facts, brief');
     console.log('  PreCompact + SessionStart  checkpoint that survives compaction');
-    if (flags.statusline) {
-      const cli = path.resolve(__filename).replace(/\\/g, '/');
-      const want = { type: 'command', command: `node "${cli}" statusline`, padding: 0 };
-      if (s.statusLine && !String(s.statusLine.command || '').includes('tokenarmy')) {
-        console.log(`Left your existing statusLine alone (${s.statusLine.command}). Remove it and re-run to use TokenArmy's.`);
-      } else {
-        s.statusLine = want;
-        fs.writeFileSync(file, JSON.stringify(s, null, 2) + '\n');
-        console.log(`Installed status line in ${file}`);
-      }
-    }
-    if (flags.skill) {
-      const dst = path.join(base, 'skills', 'tokenarmy');
-      fs.mkdirSync(dst, { recursive: true });
-      fs.copyFileSync(path.join(__dirname, '..', 'skills', 'tokenarmy', 'SKILL.md'), path.join(dst, 'SKILL.md'));
-      console.log(`Installed skill → ${dst}`);
-    }
+    if (r.statusline) console.log(`Installed status line in ${r.file}`);
+    if (r.skillDir) console.log(`Installed skill → ${r.skillDir}`);
+    for (const n of r.notes) console.log(n);
+    if (!flags.global) console.log('Tip: `tokenarmy setup` installs for every project and every agent on this machine at once.');
     console.log('Restart Claude Code to load it. Disable anytime with TOKENARMY_OFF=1 or add "# raw" to a command.');
   },
 

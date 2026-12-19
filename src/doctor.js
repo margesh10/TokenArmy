@@ -107,7 +107,7 @@ function check({ cwd = process.cwd(), home = os.homedir(), now = Date.now() } = 
     const beats = heartbeat.rows(agent);
     const problems = [];
     const tips = [];
-    for (const i of inst) for (const m of i.missing) problems.push(`${i.file} runs ${m}, which no longer exists. Re-run \`tokenarmy init${agent === 'claude' ? '' : ` --agent ${agent}`}${i.scope === 'global' ? ' --global' : ''}\`.`);
+    for (const i of inst) for (const m of i.missing) problems.push(`${i.file} runs ${m}, which no longer exists. Run \`${i.scope === 'global' ? 'tokenarmy setup' : `tokenarmy init${agent === 'claude' ? '' : ` --agent ${agent}`}`}\` again.`);
     const failing = beats.filter((b) => b.failures > 0);
     for (const b of failing) problems.push(`${b.event} failed its last ${b.failures} run${b.failures === 1 ? '' : 's'}: ${b.lastError || 'unknown error'}`);
     const dbl = doubled(beats);
@@ -123,7 +123,7 @@ function check({ cwd = process.cwd(), home = os.homedir(), now = Date.now() } = 
     else status = 'not installed';
     if (status === 'never fired') tips.push(NEVER_FIRED[agent]);
     if (status === 'idle') tips.push('Hooks ran before but not in the last 14 days. If you used this agent since, start a new session and check again.');
-    if (status === 'not installed') tips.push(agent === 'claude' ? 'Install: `/plugin install tokenarmy --marketplace margesh10/TokenArmy`, or `tokenarmy init`.' : `Install: \`tokenarmy init --agent ${agent}\`.`);
+    if (status === 'not installed') tips.push(`Install: \`tokenarmy setup${agent === 'claude' ? '' : ` --agent ${agent}`}\` (every project on this machine).`);
     agents.push({ agent, label: LABEL[agent], status, installs: inst, beats, problems, tips });
   }
   const general = [];
@@ -173,4 +173,4 @@ function render(r, now = Date.now()) {
   return out.join('\n');
 }
 
-module.exports = { check, render, scriptPaths };
+module.exports = { check, render, scriptPaths, claudeInstalls };

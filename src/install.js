@@ -1,5 +1,5 @@
 'use strict';
-// Install TokenArmy's hooks for GitHub Copilot and Devin (Claude Code is handled by `init` itself).
+// Install TokenArmy's hooks for Claude Code, GitHub Copilot and Devin.
 // Each writes the agent's own documented hook file, keeps whatever else is in it, and replaces
 // any older TokenArmy entries.
 const fs = require('fs');
@@ -21,6 +21,44 @@ function writeJson(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   if (fs.existsSync(file)) fs.copyFileSync(file, file + '.bak');
   fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
+}
+
+// ---------------------------------------------------------------- Claude Code
+// <base>/settings.json, where base is ~/.claude (every project) or <project>/.claude.
+function installClaude({ base, hooks = true, statusline = false, skill = false }) {
+  const file = path.join(base, 'settings.json');
+  fs.mkdirSync(base, { recursive: true });
+  const s = readJson(file) || {};
+  if (fs.existsSync(file)) fs.writeFileSync(file + '.bak', JSON.stringify(s, null, 2));
+  const notes = [];
+  let upgraded = false;
+  if (hooks) {
+    // Replace any older TokenArmy entries (e.g. a Bash-only matcher) with the current set; keep everything else.
+    const ours = (entry) => /claude-(posttooluse|lifecycle)\.js/.test(JSON.stringify(entry));
+    s.hooks = s.hooks || {};
+    for (const [event, entries] of Object.entries(require('./ab').hooksSettings().hooks)) {
+      const cur = s.hooks[event] || [];
+      if (cur.some(ours)) upgraded = true;
+      s.hooks[event] = [...cur.filter((e) => !ours(e)), ...entries];
+    }
+  }
+  let statuslineSet = false;
+  if (statusline) {
+    const cli = path.join(ROOT, 'bin', 'tokenarmy.js').replace(/\\/g, '/');
+    if (s.statusLine && !String(s.statusLine.command || '').includes('tokenarmy')) notes.push(`Left your existing status line alone (${s.statusLine.command}). Remove it and run again to use TokenArmy's.`);
+    else {
+      s.statusLine = { type: 'command', command: `node "${cli}" statusline`, padding: 0 };
+      statuslineSet = true;
+    }
+  }
+  fs.writeFileSync(file, JSON.stringify(s, null, 2) + '\n');
+  let skillDir = null;
+  if (skill) {
+    skillDir = path.join(base, 'skills', 'tokenarmy');
+    fs.mkdirSync(skillDir, { recursive: true });
+    fs.copyFileSync(path.join(ROOT, 'skills', 'tokenarmy', 'SKILL.md'), path.join(skillDir, 'SKILL.md'));
+  }
+  return { file, upgraded, statusline: statuslineSet, skillDir, notes };
 }
 
 // ---------------------------------------------------------------- GitHub Copilot
@@ -110,4 +148,4 @@ function hasDedicatedInstall(agent, cwd) {
   return false;
 }
 
-module.exports = { installCopilot, installDevin, copilotConfig, devinHooks, mergeHooks, hasDedicatedInstall, copilotFile, devinFile };
+module.exports = { installClaude, installCopilot, installDevin, copilotConfig, devinHooks, mergeHooks, hasDedicatedInstall, copilotFile, devinFile };

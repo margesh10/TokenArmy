@@ -35,34 +35,79 @@ Every number here says how it was measured, and `tokenarmy ab` lets you [measure
 
 ## ⚡ Quick start
 
-**Claude Code plugin (one step):**
+**One line. Every agent on your machine, every project, every prompt.**
 
-```
-/plugin install tokenarmy --marketplace margesh10/TokenArmy
+macOS, Linux, WSL:
+```bash
+curl -fsSL https://raw.githubusercontent.com/margesh10/TokenArmy/main/install.sh | sh
 ```
 
-**Or with npm (adds the CLI and the status line, and works for Copilot and Devin).** Pick one: with both the plugin and `init`, every hook runs twice.
+Windows (PowerShell):
+```powershell
+irm https://raw.githubusercontent.com/margesh10/TokenArmy/main/install.ps1 | iex
+```
+
+That's it. The installer needs Node 18+ (it tells you how to get it if it's missing), installs the `tokenarmy` command, and runs `tokenarmy setup`, which finds **Claude Code, GitHub Copilot and Devin** on your machine and turns TokenArmy on for each of them in your user settings. From the next session on, every command, search and file read in every project goes through it; nothing to do per project or per prompt. Run it again any time to update. `tokenarmy uninstall` takes it all back out and leaves your other settings as they were.
+
+```text
+TokenArmy is on for every project on this machine:
+
+  ✓ Claude Code     ~/.claude/settings.json            (~/.claude exists)
+  ✓ GitHub Copilot  ~/.copilot/hooks/tokenarmy.json    (VS Code is installed)
+  ✓ Devin           ~/.config/devin/config.json        (Devin config exists)
+```
+
+Then, whenever you like:
 
 ```bash
-npm install -g tokenarmy   # Node ≥ 18, no dependencies
-
-tokenarmy audit       # 1. find where this project leaks tokens
-tokenarmy init --statusline   # 2. Claude Code: install the compression hook + live status line
-                              #    (add --global for all projects)
-tokenarmy doctor      # 3. check the hook is installed and actually running
-tokenarmy gain        # 4. see what you saved
+tokenarmy doctor   # is it installed and actually running, per agent?
+tokenarmy gain     # what it saved
+tokenarmy audit    # where this project still leaks tokens
 ```
 
-### 🤝 GitHub Copilot and Devin
+<details>
+<summary>Other ways to install</summary>
+
+**Already have npm:** `npm install -g github:margesh10/TokenArmy && tokenarmy setup` (or `npm install -g tokenarmy` once it is on npm).
+
+**Claude Code plugin only** (no CLI, no Copilot or Devin), inside Claude Code:
+```
+/plugin marketplace add margesh10/TokenArmy
+/plugin install tokenarmy@tokenarmy
+```
+Pick one: the plugin or `tokenarmy setup` for Claude Code. `setup` notices the plugin and adds only the status line, so hooks never run twice.
+
+**One agent, or one project only:**
+```bash
+tokenarmy setup --agent claude,copilot   # just these agents, every project
+tokenarmy setup --no-wrap                # Devin: brief and loop guard only, never wrap commands
+tokenarmy init --agent all               # this project only (files hold this machine's paths: keep them out of git)
+```
+</details>
+
+### 👥 Roll it out to your whole team
+
+**Everyone who opens a repository** (Claude Code): run this once in the repository and commit the file.
 
 ```bash
-tokenarmy init --agent copilot        # VS Code agent mode + Copilot CLI  → .github/hooks/tokenarmy.json
-tokenarmy init --agent devin          # Devin CLI / Devin Desktop          → .devin/hooks.v1.json
-tokenarmy init --agent devin --wrap   # …and shrink noisy command output (macOS, Linux, WSL)
-tokenarmy init --agent all            # Claude Code + Copilot + Devin
+tokenarmy setup --team    # writes .claude/settings.json with the TokenArmy plugin, no machine paths
+git add .claude/settings.json && git commit -m "Use TokenArmy"
 ```
 
-Add `--global` to install for every project (`~/.copilot/hooks/` or Devin's user config) instead of this repository. The repository files hold absolute paths to TokenArmy on your machine, so keep them out of git.
+Teammates who open the repository in Claude Code and trust the folder get the plugin, with nothing to install themselves.
+
+**Your whole organisation** (Claude Code): an organisation owner adds the same two keys under *claude.ai › Organization settings › Claude Code › Managed settings*, and every member's Claude Code installs the plugin:
+
+```json
+{
+  "extraKnownMarketplaces": { "tokenarmy": { "source": { "source": "github", "repo": "margesh10/TokenArmy" } } },
+  "enabledPlugins": { "tokenarmy@tokenarmy": true }
+}
+```
+
+**GitHub Copilot and Devin** have no team-wide plugin mechanism, so each person runs the one-line installer above once. Share the line in your team channel or onboarding doc.
+
+### 🤝 What each agent gets
 
 | | Claude Code | GitHub Copilot | Devin |
 |---|:---:|:---:|:---:|
@@ -330,6 +375,8 @@ Filter rules can never drop an error or failure line. Everything stays on your m
 | Command | What it does |
 |---|---|
 | `tokenarmy audit [dir]` | Lists token leaks in a project or agent setup, with fixes and estimated savings |
+| `tokenarmy setup [--agent …] [--team]` | One step: every agent on this machine, every project. `--team` writes commit-safe plugin settings for a repository |
+| `tokenarmy uninstall [--project]` | Removes TokenArmy from every agent, keeps your other settings |
 | `tokenarmy init [--global] [--skill] [--statusline]` | Installs the Claude Code hook (plus the terse-mode skill and the [live status line](#-live-status-line)) and backs up your settings first |
 | `tokenarmy init --agent copilot\|devin\|all [--global] [--wrap]` | Installs the hooks for [GitHub Copilot and Devin](#-github-copilot-and-devin) |
 | `tokenarmy statusline` | Renders the status line from Claude Code's JSON on stdin (used by `init --statusline`) |
@@ -384,7 +431,9 @@ Filter rules can never drop an error or failure line. Everything stays on your m
 - [x] GitHub Copilot (VS Code agent mode, Copilot CLI) and Devin (CLI, Desktop) hooks
 - [ ] Live check on the Copilot cloud coding agent (needs TokenArmy installed in its sandbox)
 - [x] `tokenarmy ab`: reproducible real-task benchmark
-- [x] Published to npm (`npm install -g tokenarmy`)
+- [x] One-line installer (`install.sh`, `install.ps1`) and `tokenarmy setup` for every agent at once
+- [x] Team rollout: commit-safe `setup --team`, organisation managed settings
+- [ ] Published to npm (`npm install -g tokenarmy`): workflow ready, needs the `NPM_TOKEN` secret and a `v0.4.0` tag
 - [ ] A/B results on more public projects (noisy builds, large monorepos, long sessions)
 - [x] Filters for `cargo test`, `go test`, `gradle` and `terraform plan`
 - [x] Environment facts learned across sessions

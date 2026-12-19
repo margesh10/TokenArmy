@@ -35,3 +35,19 @@ jobs:
           node bin/tokenarmy.js version
           printf 'line\n%.0s' $(seq 1 400) | node bin/tokenarmy.js squeeze --cmd "npm test" > /dev/null
           tmp=$(mktemp -d) && (cd "$tmp" && node "$GITHUB_WORKSPACE/bin/tokenarmy.js" init --agent all > /dev/null && test -f .claude/settings.json && test -f .github/hooks/tokenarmy.json && test -f .devin/hooks.v1.json)
+          h=$(mktemp -d) && mkdir -p "$h/.claude" && HOME="$h" USERPROFILE="$h" node bin/tokenarmy.js setup > /dev/null && grep -q claude-posttooluse "$h/.claude/settings.json" && HOME="$h" USERPROFILE="$h" node bin/tokenarmy.js uninstall > /dev/null && ! grep -q claude-posttooluse "$h/.claude/settings.json"
+      - name: One-line installer (from this checkout)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          npm pack --silent
+          h=$(mktemp -d) && p=$(mktemp -d) && mkdir -p "$h/.claude"
+          HOME="$h" npm_config_prefix="$p" TOKENARMY_SOURCE="$PWD/$(ls tokenarmy-*.tgz)" sh install.sh
+          grep -q claude-posttooluse "$h/.claude/settings.json"
+      - name: One-line installer (Windows, from this checkout)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          npm pack --silent
+          $env:TOKENARMY_SOURCE = (Resolve-Path (Get-ChildItem tokenarmy-*.tgz)).Path
+          ./install.ps1

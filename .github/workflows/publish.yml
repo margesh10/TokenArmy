@@ -1,0 +1,33 @@
+name: publish
+
+# Push a tag like v0.4.0 to publish that version to npm (`npm install -g tokenarmy`).
+# Needs one repository secret, NPM_TOKEN: an npm "Automation" access token
+# (npmjs.com › Access Tokens › Generate New Token › Automation).
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # npm provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Tag matches package.json and plugin manifests
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          node -e "const v=process.argv[1];for(const f of ['package.json','.claude-plugin/plugin.json']){const x=require('./'+f).version;if(x!==v){console.error(f+' has '+x+', tag is '+v);process.exit(1)}}" "$v"
+      - run: npm test
+      - name: Publish
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
