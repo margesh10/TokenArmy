@@ -173,15 +173,18 @@ function squeeze(text, opts = {}) {
   const { maxLines = 120, filters = true, command = '' } = opts;
   if (command && require('./filters').isVerbatim(command)) return String(text || ''); // see filters.isVerbatim
   let s = collapseCarriageReturns(stripAnsi(String(text || '')).replace(/\r\n/g, '\n'));
+  let rows = false;
   if (filters) {
-    const { applyFilter } = require('./filters');
+    const { applyFilter, detectFilter } = require('./filters');
     const filtered = applyFilter(command, s);
     if (filtered != null) s = filtered;
+    // Query results: the rows the filter kept are the sample it promised; don't fold them further.
+    rows = filtered != null && (detectFilter(command) || {}).name === 'query';
   }
   let lines = s.split('\n');
   lines = dropProgress(lines);
   lines = squashBlankLines(lines);
-  lines = dedupeRuns(lines);
+  if (!rows) lines = dedupeRuns(lines);
   lines = smartTruncate(lines, maxLines);
   return lines.join('\n');
 }

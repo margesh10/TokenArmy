@@ -124,6 +124,17 @@
       "linesAfter": 26
     },
     {
+      "id": "psql",
+      "label": "psql: 2,000-row query result",
+      "tool": "hook / run",
+      "before": 45687,
+      "after": 863,
+      "saved": 44824,
+      "pct": 98,
+      "linesBefore": 2004,
+      "linesAfter": 45
+    },
+    {
       "id": "claudeMd",
       "label": "Sloppy CLAUDE.md",
       "tool": "compress --level 2",

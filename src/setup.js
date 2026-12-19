@@ -81,7 +81,7 @@ function claudePluginInstalled(home) {
   }
 }
 
-function setup({ home = os.homedir(), env = process.env, agents, wrap = process.platform !== 'win32', statusline = true } = {}) {
+function setup({ home = os.homedir(), env = process.env, agents, wrap = process.platform !== 'win32', claudeWrap = false, statusline = true } = {}) {
   const found = detect({ home, env });
   const wanted = agents && agents.length ? agents : ['claude', 'copilot', 'devin'].filter((a) => found[a]);
   // No agent found at all: Claude Code is the default (its config folder is created on first run).
@@ -90,7 +90,7 @@ function setup({ home = os.homedir(), env = process.env, agents, wrap = process.
   for (const a of wanted) {
     if (a === 'claude') {
       const plugin = claudePluginInstalled(home);
-      const r = install.installClaude({ base: path.join(home, '.claude'), hooks: !plugin, statusline });
+      const r = install.installClaude({ base: path.join(home, '.claude'), hooks: !plugin, statusline, wrap: claudeWrap && !plugin });
       done.push({ agent: 'claude', label: 'Claude Code', file: r.file, reason: found.claude || 'default', notes: [plugin ? 'The TokenArmy plugin is installed, so only the status line was added (hooks come from the plugin).' : '', ...r.notes].filter(Boolean) });
     } else if (a === 'copilot') {
       const r = install.installCopilot({ global: true });
@@ -131,6 +131,15 @@ function uninstall({ home = os.homedir(), cwd = null } = {}) {
     if (s.statusLine && OURS.test(JSON.stringify(s.statusLine))) {
       delete s.statusLine;
       changed = true;
+    }
+    if (s.permissions && Array.isArray(s.permissions.allow)) {
+      const kept = s.permissions.allow.filter((r) => !/tokenarmy\.js" pipe:\*|^Bash\(set -o pipefail\)$/.test(r));
+      if (kept.length !== s.permissions.allow.length) {
+        changed = true;
+        if (kept.length) s.permissions.allow = kept;
+        else delete s.permissions.allow;
+        if (!Object.keys(s.permissions).length) delete s.permissions;
+      }
     }
     if (changed) {
       writeJson(file, s);

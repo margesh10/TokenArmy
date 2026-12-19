@@ -42,6 +42,7 @@ const dataCases = [
   ['maven', 'mvn test: 131 tests, 1 failing', 'maven'],
   ['airflow', 'airflow tasks test: failed task', 'airflow'],
   ['dbt', 'dbt run: 48 models, 1 error', 'dbt'],
+  ['psql', 'psql: 2,000-row query result', 'psql'],
 ];
 for (const [id, label, key] of dataCases) measure(id, label, 'hook / run', fx[key].text, squeeze(fx[key].text, { command: fx[key].cmd }));
 

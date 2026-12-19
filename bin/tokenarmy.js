@@ -20,6 +20,7 @@ Usage: tokenarmy <command> [args]
   count [file|-]                     Estimate tokens (stdin if no file)
   squeeze [file|-] [--cmd "git log"] Compress tool/command output
   run -- <command...>                Run a command, print compressed output (any agent)
+  pipe --b64 <command>               Compress output piped in (Claude Code wrap mode uses it)
   slop <file|-> [--fix] [--json]     Score AI slop per 100 words; --fix rewrites it
   compress <file> [--level 1|2|3] [--write]
                                      Compress prompts / CLAUDE.md / AGENTS.md
@@ -29,9 +30,11 @@ Usage: tokenarmy <command> [args]
   graph <dir> --seed <file> [--hops 2]
                                      Files related to <file> via imports (graph-RAG)
   audit [dir] [--json]               Find where this project/agent setup wastes tokens
-  setup [--agent claude,copilot,devin] [--no-wrap] [--no-statusline]
+  audit --fix | --undo               Switch off MCP servers this project never uses (and back)
+  setup [--agent claude,copilot,devin] [--wrap] [--no-wrap] [--no-statusline]
                                      One step: finds the coding agents on this machine and turns
-                                     TokenArmy on for all of them, in every project and session
+                                     TokenArmy on for all of them, in every project and session.
+                                     --wrap: Claude Code also shortens failed test runs/builds
   setup --team                       Commit-safe .claude/settings.json: everyone who opens this
                                      repo in Claude Code gets the TokenArmy plugin
   uninstall [--project]              Take TokenArmy out of every agent (keeps your other settings)
@@ -82,6 +85,36 @@ function report(kind, before, after) {
   process.stderr.write(`[tokenarmy] ${formatTokens(s.before)} → ${formatTokens(s.after)} tokens (−${s.pct}%)\n`);
 }
 
+// Shared by `run` and `pipe`: compress, and inside an agent keep the hooks' contract (raw copy on
+// disk, its path in the output, a ledger entry).
+function emitCompressed(line, raw, stdout, stderr, flags) {
+  const agent = typeof flags.agent === 'string' ? flags.agent : null;
+  const before = estimateTokens(raw);
+  let out = before < 300 ? raw.replace(/\n$/, '') : squeeze(raw, { command: line });
+  if (agent) {
+    require('../src/heartbeat').beat(agent, flags.event || 'run', { project: process.cwd(), script: __filename });
+    const after = estimateTokens(out);
+    if (out !== raw.replace(/\n$/, '')) {
+      const learn = require('../src/learn');
+      const { redact } = require('../src/redact');
+      let rawPath = '';
+      try {
+        fs.mkdirSync(learn.RAW_DIR, { recursive: true });
+        rawPath = path.join(learn.RAW_DIR, `${Date.now()}-${require('crypto').randomBytes(3).toString('hex')}.log`);
+        fs.writeFileSync(rawPath, redact(`$ ${line}\n--- stdout ---\n${stdout}\n--- stderr ---\n${stderr}`));
+      } catch {
+        rawPath = '';
+      }
+      out += `\n[tokenarmy: ~${before}→~${after} tokens${rawPath ? `; full output: ${rawPath}` : ''}]`;
+      stats.record({ kind: `${flags.event || 'run'}:${agent}`, agent, session: typeof flags.session === 'string' ? flags.session : undefined, family: learn.family(line), cmd: line.slice(0, 80), before, after });
+    }
+    process.stdout.write(out + '\n');
+  } else {
+    process.stdout.write(out + '\n');
+    report('run', raw, out);
+  }
+}
+
 const commands = {
   count({ pos }) {
     const t = readInput(pos[0]);
@@ -101,33 +134,17 @@ const commands = {
     if (!line.trim()) throw new Error('usage: tokenarmy run -- <command...>   (or --b64 <base64 command>)');
     const r = spawnSync(line, { shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
     const raw = (r.stdout || '') + (r.stderr ? '\n' + r.stderr : '');
-    const agent = typeof flags.agent === 'string' ? flags.agent : null;
-    const before = estimateTokens(raw);
-    let out = before < 300 ? raw.replace(/\n$/, '') : squeeze(raw, { command: line });
-    if (agent) {
-      require('../src/heartbeat').beat(agent, 'run', { project: process.cwd(), script: __filename });
-      // Inside an agent: same contract as the hooks — raw copy on disk, its path in the output, ledger entry.
-      const after = estimateTokens(out);
-      if (out !== raw.replace(/\n$/, '')) {
-        const learn = require('../src/learn');
-        const { redact } = require('../src/redact');
-        let rawPath = '';
-        try {
-          fs.mkdirSync(learn.RAW_DIR, { recursive: true });
-          rawPath = path.join(learn.RAW_DIR, `${Date.now()}-${require('crypto').randomBytes(3).toString('hex')}.log`);
-          fs.writeFileSync(rawPath, redact(`$ ${line}\n--- stdout ---\n${r.stdout || ''}\n--- stderr ---\n${r.stderr || ''}`));
-        } catch {
-          rawPath = '';
-        }
-        out += `\n[tokenarmy: ~${before}→~${after} tokens${rawPath ? `; full output: ${rawPath}` : ''}]`;
-        stats.record({ kind: `run:${agent}`, agent, session: typeof flags.session === 'string' ? flags.session : undefined, family: learn.family(line), cmd: line.slice(0, 80), before, after });
-      }
-      process.stdout.write(out + '\n');
-    } else {
-      process.stdout.write(out + '\n');
-      report('run', raw, out);
-    }
+    emitCompressed(line, raw, r.stdout || '', r.stderr || '', flags);
     process.exitCode = r.status == null ? 1 : r.status;
+  },
+
+  // Claude Code wrap mode (src/wrap.js): `cmd 2>&1 | tokenarmy pipe --b64 <cmd>` compresses the
+  // output of a command that ran in the agent's own shell. Exits 0; pipefail keeps cmd's exit code.
+  pipe({ flags }) {
+    const line = typeof flags.b64 === 'string' ? Buffer.from(flags.b64, 'base64').toString('utf8') : '';
+    const raw = fs.readFileSync(0, 'utf8');
+    if (process.env.TOKENARMY_OFF === '1' || /#\s*raw\b/.test(line)) return process.stdout.write(raw);
+    emitCompressed(line, raw, raw, '', { ...flags, event: 'pipe' });
   },
 
   slop({ pos, flags }) {
@@ -191,6 +208,23 @@ const commands = {
   },
 
   audit({ pos, flags }) {
+    if (flags.fix || flags.undo) {
+      const fix = require('../src/mcpfix');
+      const root = path.resolve(pos[0] || '.');
+      if (flags.undo) {
+        const u = fix.undo(root);
+        return console.log(u.restored.length ? `Turned back on for this project: ${u.restored.join(', ')}. Takes effect in the next session.` : 'Nothing to undo: `audit --fix` has not switched anything off here.');
+      }
+      const p = fix.plan(root);
+      if (!p.enough) return console.log(`Not enough history to tell which MCP servers are unused here (${p.sessions} Claude Code session${p.sessions === 1 ? '' : 's'}, need 5). Nothing changed.`);
+      if (!p.unused.length) return console.log(`Every MCP server configured for this project was used in its last ${p.sessions} sessions${p.all.length ? '' : ' (none configured)'}. Nothing to switch off.`);
+      const r = fix.apply(p);
+      console.log(`Switched off for this project only (unused in its last ${p.sessions} sessions): ${r.changed.map((s) => s.name).join(', ')}`);
+      console.log(`  ~${formatTokens(r.changed.length * 3000)}+ fewer tokens of tool definitions on every request (each server's real cost: /context).`);
+      console.log(`  Written to ${r.files.join(' and ')}, the same settings Claude Code's /mcp toggle uses.`);
+      console.log('  Turn one back on in /mcp, or all of them: `tokenarmy audit --undo`. Takes effect in the next session.');
+      return;
+    }
     const r = audit(path.resolve(pos[0] || '.'));
     if (flags.json) return console.log(JSON.stringify(r, null, 2));
     console.log(`TokenArmy audit — ${r.root}`);
@@ -217,7 +251,7 @@ const commands = {
       return;
     }
     const agents = typeof flags.agent === 'string' ? flags.agent.split(',').map((a) => a.trim().toLowerCase()).filter((a) => a && a !== 'all') : [];
-    const r = su.setup({ agents, wrap: !flags['no-wrap'] && process.platform !== 'win32', statusline: !flags['no-statusline'] });
+    const r = su.setup({ agents, wrap: !flags['no-wrap'] && process.platform !== 'win32', claudeWrap: !!flags.wrap, statusline: !flags['no-statusline'] });
     console.log('TokenArmy is on for every project on this machine:\n');
     for (const d of r.done) {
       console.log(`  ✓ ${d.label.padEnd(15)} ${d.file}${d.reason && d.reason !== 'asked for' && d.reason !== 'default' ? `  (${d.reason})` : ''}`);
@@ -251,7 +285,7 @@ const commands = {
       return;
     }
     const base = flags.global ? path.join(os.homedir(), '.claude') : path.join(process.cwd(), '.claude');
-    const r = inst.installClaude({ base, statusline: !!flags.statusline, skill: !!flags.skill });
+    const r = inst.installClaude({ base, statusline: !!flags.statusline, skill: !!flags.skill, wrap: !!flags.wrap });
     console.log(`${r.upgraded ? 'Updated' : 'Installed'} TokenArmy hooks in ${r.file}`);
     console.log('  PostToolUse  Bash/PowerShell output, Grep results, Read re-reads');
     console.log('  PostToolUseFailure  failed commands: loop guard, learned facts, brief');

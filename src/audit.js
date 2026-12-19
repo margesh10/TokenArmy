@@ -88,7 +88,7 @@ function audit(root = process.cwd()) {
   const usage = mcpUsage(root, home);
   if (usage && usage.sessions >= MIN_USAGE_SESSIONS) {
     const unused = [...servers].filter((s) => !usage.used.has(s.replace(/[^A-Za-z0-9_-]/g, '_')));
-    if (unused.length) add('medium', 'mcp', `${unused.length} MCP server(s) unused in the last ${usage.sessions} sessions here: ${unused.join(', ')}`, 'Their tool definitions are offered in every session of this project, and none of their tools was called.', 'Disable them for this project (`/mcp` in Claude Code, or remove them from .mcp.json). You can turn one back on any time.', 0);
+    if (unused.length) add('medium', 'mcp', `${unused.length} MCP server(s) unused in the last ${usage.sessions} sessions here: ${unused.join(', ')}`, 'Their tool definitions are offered in every session of this project, and none of their tools was called.', '`tokenarmy audit --fix` switches them off for this project only (same as the /mcp toggle); `tokenarmy audit --undo` turns them back on.', 0);
   }
 
   // 3. Skills / agents descriptions (loaded each session).
@@ -127,7 +127,7 @@ function audit(root = process.cwd()) {
 
   // 5. Hooks: is output compression wired?
   const allHooks = JSON.stringify([settings.hooks, (readJson(path.join(home, '.claude', 'settings.json')) || {}).hooks]);
-  if (!/tokenarmy|posttooluse/i.test(allHooks)) add('high', 'hooks', 'No tool-output compression hook installed', 'Shell output (tests, installs, builds, git) is usually the single largest input-token sink in agent loops: it is appended to history and resent on every following turn.', 'tokenarmy init  (adds a PostToolUse hook that compresses Bash output; it never rewrites or auto-approves commands)', 0);
+  if (!/tokenarmy|posttooluse/i.test(allHooks)) add('high', 'hooks', 'No tool-output compression hook installed', 'Shell output (tests, installs, builds, git) is usually the single largest input-token sink in agent loops: it is appended to history and resent on every following turn.', 'tokenarmy setup  (turns TokenArmy on for every agent and project on this machine)', 0);
 
   const order = { high: 0, medium: 1, info: 2 };
   findings.sort((a, b) => order[a.severity] - order[b.severity] || b.tokens - a.tokens);
