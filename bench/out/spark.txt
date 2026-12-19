@@ -1,0 +1,38 @@
+[tokenarmy] 607 log lines hidden (INFO×604); most from Executor×276, TaskSetManager×275, DAGScheduler×23, TaskSchedulerImpl×12, Utils×3, ResourceUtils×2. Warnings, errors and the job's own output are below.
+26/12/19 13:21:01 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+26/12/19 13:21:02 INFO SparkContext: Running Spark version 3.5.1
+26/12/19 13:21:04 INFO SparkContext: Submitted application: orders_daily_rollup
+26/12/19 13:22:49 INFO DAGScheduler: Job 0 finished: save at OrdersRollup.scala:88, took 8.408083 s
+  … (2 more similar lines)
+26/12/19 13:26:22 WARN ParquetOutputFormat: Setting parquet.block.size to 134217728 overrides the default page size for partition 0  (×4)
+26/12/19 13:27:53 INFO DAGScheduler: Job 3 finished: save at OrdersRollup.scala:91, took 6.842676 s
+26/12/19 13:29:38 INFO DAGScheduler: Job 4 finished: save at OrdersRollup.scala:92, took 8.816531 s
+26/12/19 13:30:53 ERROR Executor: Exception in task 17.0 in stage 5.0 (TID 137)
+org.apache.spark.SparkArithmeticException: [CAST_OVERFLOW] The value 3000000000L of the type "BIGINT" cannot be cast to "INT" due to an overflow. Use `try_cast` to tolerate overflow and return NULL instead.
+	at org.apache.spark.sql.errors.QueryExecutionErrors$.castingCauseOverflowError(QueryExecutionErrors.scala:182)
+	at org.apache.spark.sql.catalyst.expressions.Cast.$anonfun$castToInt$7(Cast.scala:1004)
+	at org.apache.spark.sql.catalyst.expressions.GeneratedClass$GeneratedIteratorForCodegenStage2.processNext(Unknown Source)
+	at com.acme.etl.OrdersRollup$.$anonfun$rollup$3(OrdersRollup.scala:142)
+	at com.acme.etl.OrdersRollup$.rollup(OrdersRollup.scala:131)
+	… 14 framework frames (org.apache.spark.*, java.util.*, java.lang.*)
+26/12/19 13:30:55 WARN TaskSetManager: Lost task 17.0 in stage 5.0 (TID 137) (10.0.3.17 executor driver): org.apache.spark.SparkArithmeticException: [CAST_OVERFLOW] The value 3000000000L of the type "BIGINT" cannot be cast to "INT" due to an overflow.
+26/12/19 13:30:56 ERROR TaskSetManager: Task 17 in stage 5.0 failed 1 times; aborting job
+26/12/19 13:30:59 INFO DAGScheduler: ResultStage 5 (save at OrdersRollup.scala:93) failed in 4.112 s due to Job aborted due to stage failure
+26/12/19 13:30:59 INFO DAGScheduler: Job 5 failed: save at OrdersRollup.scala:93, took 4.130211 s
+Exception in thread "main" org.apache.spark.SparkException: Job aborted due to stage failure: Task 17 in stage 5.0 failed 1 times, most recent failure: Lost task 17.0 in stage 5.0 (TID 137): org.apache.spark.SparkArithmeticException: [CAST_OVERFLOW] The value 3000000000L of the type "BIGINT" cannot be cast to "INT" due to an overflow.
+	at org.apache.spark.scheduler.DAGScheduler.failJobAndIndependentStages(DAGScheduler.scala:2856)
+	at org.apache.spark.scheduler.DAGScheduler.$anonfun$abortStage$0(DAGScheduler.scala:2792)
+	at org.apache.spark.scheduler.DAGScheduler.$anonfun$abortStage$1(DAGScheduler.scala:2793)
+	… 16 framework frames (org.apache.spark.*)
+	at com.acme.etl.OrdersRollup$.main(OrdersRollup.scala:93)
+	at com.acme.etl.OrdersRollup.main(OrdersRollup.scala)
+	… 3 framework frames (java.util.*, java.lang.*)
+Caused by: org.apache.spark.SparkArithmeticException: [CAST_OVERFLOW] The value 3000000000L of the type "BIGINT" cannot be cast to "INT" due to an overflow.
+	at org.apache.spark.sql.errors.QueryExecutionErrors$.castingCauseOverflowError(QueryExecutionErrors.scala:182)
+	at com.acme.etl.OrdersRollup$.$anonfun$rollup$3(OrdersRollup.scala:142)
+	at org.apache.spark.sql.execution.datasources.FileFormatWriter$.executeTask(FileFormatWriter.scala:861)
+	… 8 framework frames (org.apache.spark.*)
+	... 3 more
+26/12/19 13:31:01 INFO SparkUI: Stopped Spark web UI at http://10.0.3.17:4040
+26/12/19 13:31:05 INFO SparkContext: Successfully stopped SparkContext
+26/12/19 13:31:05 INFO ShutdownHookManager: Shutdown hook called

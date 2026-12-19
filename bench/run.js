@@ -35,6 +35,15 @@ const cmdCases = [
   ['gitStatus', 'git status: 32 files', 'gitStatus'],
 ];
 for (const [id, label, key] of cmdCases) measure(id, label, 'hook / run', fx[key].text, squeeze(fx[key].text, { command: fx[key].cmd }));
+// Data and JVM stack. Measured like the others, but kept out of the session model below so the
+// published session numbers stay comparable across releases.
+const dataCases = [
+  ['spark', 'spark-submit: failed Spark job', 'spark'],
+  ['maven', 'mvn test: 131 tests, 1 failing', 'maven'],
+  ['airflow', 'airflow tasks test: failed task', 'airflow'],
+  ['dbt', 'dbt run: 48 models, 1 error', 'dbt'],
+];
+for (const [id, label, key] of dataCases) measure(id, label, 'hook / run', fx[key].text, squeeze(fx[key].text, { command: fx[key].cmd }));
 
 measure('claudeMd', 'Sloppy CLAUDE.md', 'compress --level 2', fx.claudeMd.text, prompt.compress(fx.claudeMd.text, 2));
 

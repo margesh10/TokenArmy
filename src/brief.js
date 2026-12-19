@@ -28,7 +28,7 @@ const HEADER = '# Project brief from earlier sessions in this repository (TokenA
 
 // Verification commands: the ones a new session would otherwise have to work out.
 const VERIFY = /\b(npm|pnpm|yarn|bun)\s+(run\s+)?(test|build|lint|typecheck|type-check|check|tsc|e2e)\b|\b(make|just|task)\s+(test|check|lint|build)\b|\b(tox|nox|ctest)\b/;
-const VERIFY_FILTERS = new Set(['tests', 'diagnostics', 'build']);
+const VERIFY_FILTERS = new Set(['tests', 'diagnostics', 'build', 'maven-sbt', 'dbt']);
 // A failure in the output (warnings don't count; "0 failed" doesn't count).
 const FAILED = /\b(error|errors|fail(ed|ure|ures|ing)?|fatal|panic(ked)?|traceback|exception|not recognized|command not found)\b/i;
 const NOT_FAILED = /\b(0 (failed|failures|errors?)|no errors?|failures: 0|errors: 0|0 problems)\b/i;

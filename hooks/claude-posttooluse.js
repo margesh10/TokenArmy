@@ -6,6 +6,7 @@
 //   Grep               long match lists -> grouped by file with counts
 //   Read               re-reading an unchanged file -> a short note; a changed file -> just the diff
 //   mcp__*             large JSON responses reshaped like `gh api` output; text left alone
+//                      (Copilot: any non-built-in tool that answered with JSON)
 //   PostToolUseFailure a command that exited non-zero: loop guard, facts and brief only (Claude
 //                      Code does not let a hook replace a failed call's output)
 //
@@ -259,6 +260,7 @@ function textsOf(res) {
 }
 
 let MCP_REPLY = null;
+let MCP_UPDATED = null;
 function mcp(evt, res) {
   if (env.TOKENARMY_MCP === '0' || env.TOKENARMY_JSON === '0') return;
   const texts = textsOf(res);
@@ -284,6 +286,7 @@ function mcp(evt, res) {
     const t = crushed[i];
     return i++ === last ? t + note(before, after, rawPath) : t;
   });
+  MCP_UPDATED = updated;
   // updatedToolOutput: Claude Code 2.1.121+ (all tools); updatedMCPToolOutput: earlier versions.
   MCP_REPLY = { hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: updated, updatedMCPToolOutput: updated } };
 }
@@ -352,6 +355,12 @@ function handle(raw, agentHint) {
     MCP_REPLY = null;
     mcp(evt, res);
     return MCP_REPLY;
+  }
+  // Copilot: a tool outside its built-ins that answered with JSON (an MCP server's tool).
+  if (AGENT === 'copilot' && evt.mcp) {
+    MCP_UPDATED = null;
+    mcp(evt, res);
+    return MCP_UPDATED == null ? null : agents.reply('copilot', evt, { content: MCP_UPDATED });
   }
   if (!res || typeof res !== 'object') return null;
 
