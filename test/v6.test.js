@@ -60,7 +60,8 @@ test('query: small results and non-query commands are left alone', () => {
 
 function fakeProject() {
   const home = fresh();
-  const root = fresh();
+  // The real path: on macOS the temp folder is a symlink, and a process's cwd is the resolved one.
+  const root = fs.realpathSync(fresh());
   fs.writeFileSync(path.join(root, '.mcp.json'), JSON.stringify({ mcpServers: { playwright: {}, jira: {} } }));
   fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ numStartups: 7, mcpServers: { github: {}, notion: {} }, projects: { [root]: { allowedTools: ['x'] } } }));
   const tdir = path.join(home, '.claude', 'projects', path.resolve(root).replace(/[^A-Za-z0-9]/g, '-'));
