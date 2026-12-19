@@ -2,9 +2,14 @@
 
 All notable changes to TokenArmy. Dates are release dates (YYYY-MM-DD).
 
-## Unreleased
+## 0.4.0 (2026-12-19)
 
 ### Added
+- **One-line install.** `curl -fsSL …/install.sh | sh` (macOS, Linux, WSL) and `irm …/install.ps1 | iex` (Windows) check Node 18+, install the CLI (from npm when published, otherwise straight from GitHub; into `~/.tokenarmy/npm` when the global npm folder is not writable) and run `tokenarmy setup`.
+- **`tokenarmy setup`**: finds Claude Code, GitHub Copilot and Devin on the machine and installs TokenArmy for each in the user settings, so it runs in every project and session. Status line on by default (an existing one is kept), Devin `--wrap` on by default where it works, hooks skipped when the Claude Code plugin is already installed. Safe to run again.
+- **`tokenarmy setup --team`**: writes only the plugin keys (`extraKnownMarketplaces`, `enabledPlugins`) to the project's `.claude/settings.json`, removes machine-specific TokenArmy hooks from it, and prints the managed-settings JSON for organisation-wide rollout.
+- **`tokenarmy uninstall [--project]`**: removes every TokenArmy entry from every agent's settings, nothing else.
+- npm publish workflow on `v*` tags (needs the `NPM_TOKEN` secret).
 - **Data and JVM stack filters.** `spark-submit`, `pyspark`, `spark-sql`, Databricks, Airflow, Hadoop, Kafka, Flink, `java -jar`, `kubectl`/`docker`/`podman logs`, `journalctl` and CloudWatch/GCP log reads: INFO/DEBUG chatter is replaced by one line that counts it by level and by logger; every WARN/ERROR line, milestone (job finished, task state, exit code) and the job's own printed output (`df.show()` tables, `print`) stays. Repeated warnings are kept once with a count. Recognises log4j/log4j2/logback, Airflow, Python logging, glog and logfmt lines. `-f/--follow` streams are never wrapped by Devin `--wrap`. Fixture: failed Spark job −95%, Airflow task −87%.
 - **Maven and sbt.** `[INFO]` noise (downloads, plugin steps, compile lines, passing test classes, passing ScalaTest specs) is counted and hidden; warnings (deduplicated), failures, `Results:`, totals and `BUILD FAILURE` stay. Fixture: `mvn test` with one failure −96%.
 - **dbt** (`run`, `build`, `test`, `seed`, `snapshot`): OK/PASS and START lines counted; WARN, FAIL, ERROR, SKIP and the run summary kept. More than 8 SKIPs become one line of model names. Fixture −86%.
@@ -19,6 +24,8 @@ All notable changes to TokenArmy. Dates are release dates (YYYY-MM-DD).
 - A `tokenarmy expand …` command run by the agent now counts as opening the raw log, so auto-bypass learns from it.
 
 ### Changed
+- README quick start is the one-line installer; the plugin command is now the correct `/plugin marketplace add` + `/plugin install tokenarmy@tokenarmy`. `tokenarmy doctor` points at `tokenarmy setup`.
+- Versions in `package.json` and both plugin manifests move together (a test checks it), so plugin users get updates.
 - **Diffs and printed files are no longer compressed.** `git diff`, `git show`, `git log -p`, `git blame` and `cat`/`type`/`Get-Content`/`bat`/`nl` reach the agent exactly as they came, in the hook, `tokenarmy run` and `squeeze --cmd`, and Devin `--wrap` no longer wraps them. GitHub found that compressing `git diff` made agents reopen the original and cost more overall; an agent about to edit a file also needs its real lines. `TOKENARMY_DIFF=compact` restores the compact diff.
 
 ### Fixed

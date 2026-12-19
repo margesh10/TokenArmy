@@ -1,6 +1,6 @@
 {
   "name": "tokenarmy",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Save tokens everywhere: compress tool output, strip AI slop, pack RAG context to budget, and audit where your agent wastes context.",
   "author": "Margesh",
   "license": "MIT",
