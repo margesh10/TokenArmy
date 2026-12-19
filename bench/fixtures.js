@@ -350,9 +350,19 @@ function dbtRun() {
   return { cmd: 'dbt run', text: out.join('\n') };
 }
 
+function psqlResult() {
+  const out = [' order_id | customer_id | currency |  amount  |     created_at      ', '----------+-------------+----------+----------+---------------------'];
+  for (let i = 0; i < 2000; i++) {
+    const cur = i % 211 === 0 ? '' : pick(['CAD', 'USD', 'EUR']);
+    out.push(` ${String(88000 + i).padStart(8)} | ${String(Math.floor(rnd() * 90000)).padStart(11)} | ${(cur || 'NULL').padEnd(8)} | ${(rnd() * 900 + 5).toFixed(2).padStart(8)} | 2026-12-${String(1 + (i % 18)).padStart(2, '0')} ${String(Math.floor(rnd() * 24)).padStart(2, '0')}:${String(Math.floor(rnd() * 60)).padStart(2, '0')}:00`);
+  }
+  out.push('(2000 rows)', '');
+  return { cmd: 'psql -d warehouse -c "select * from staging.orders where created_at >= \'2026-12-01\'"', text: out.join('\n') };
+}
+
 function writeAll(dir) {
   fs.mkdirSync(dir, { recursive: true });
-  const all = { jest: jest(), npmInstall: npmInstall(), gitLog: gitLog(), gitStatus: gitStatus(), tsc: tsc(), pytest: pytest(), docker: docker(), claudeMd: sloppyClaudeMd(), spark: sparkSubmit(), maven: mavenTest(), airflow: airflowTask(), dbt: dbtRun() };
+  const all = { jest: jest(), npmInstall: npmInstall(), gitLog: gitLog(), gitStatus: gitStatus(), tsc: tsc(), pytest: pytest(), docker: docker(), claudeMd: sloppyClaudeMd(), spark: sparkSubmit(), maven: mavenTest(), airflow: airflowTask(), dbt: dbtRun(), psql: psqlResult() };
   for (const [k, v] of Object.entries(all)) fs.writeFileSync(path.join(dir, `${k}.txt`), v.text);
   return all;
 }

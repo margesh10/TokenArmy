@@ -38,6 +38,7 @@ const facts = require('../src/facts');
 const { redact } = require('../src/redact');
 const brief = require('../src/brief');
 const agents = require('../src/agents');
+const { unwrap } = require('../src/wrap');
 
 const env = process.env;
 const MIN_TOKENS = +(env.TOKENARMY_MIN_TOKENS || 300); // don't touch small outputs
@@ -125,6 +126,16 @@ function shell(evt, res) {
   if (res.isImage || typeof res.stdout !== 'string') return;
   const stdout = res.stdout;
   const stderr = typeof res.stderr === 'string' ? res.stderr : '';
+  // Wrap mode (src/wrap.js): `tokenarmy pipe` already compressed this output. Learn from the
+  // command the agent meant; never compress twice.
+  const meant = unwrap(cmd);
+  if (meant) {
+    const loop = loopNote(evt, meant, `${stdout}\n${stderr}`);
+    facts.observe(evt, meant, `${stdout}\n${stderr}`);
+    brief.observeCommand(evt, meant, `${stdout}\n${stderr}`);
+    if (loop) emit({ ...res, stdout: stdout + loop });
+    return;
+  }
   const loop = loopNote(evt, cmd, `${stdout}\n${stderr}`);
   facts.observe(evt, cmd, `${stdout}\n${stderr}`);
   brief.observeCommand(evt, cmd, `${stdout}\n${stderr}`);
@@ -313,7 +324,8 @@ const isFailurePayload = (input) => input.hook_event_name === FAILURE_EVENT || (
 
 function failure(evt) {
   if (evt.tool_name !== 'Bash' && evt.tool_name !== 'PowerShell') return null;
-  const cmd = (evt.tool_input && evt.tool_input.command) || '';
+  const typed = (evt.tool_input && evt.tool_input.command) || '';
+  const cmd = unwrap(typed) || typed;
   if (!cmd || /#\s*raw\b/.test(cmd)) return null;
   if (learn.expandTarget(evt.tool_name, evt.tool_input)) return null; // e.g. a grep over a raw log that found nothing
   // Move the leading "Exit code N" to the end: the first real error line should be the loop

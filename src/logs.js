@@ -129,12 +129,12 @@ const MILESTONE = /\b(Job \d+ finished|took [\d.]+ ?s\b|Submitted application|Fi
 // INFO messages that contain a SIGNAL word but report nothing wrong.
 const BENIGN = /\b(Submitting \d+ missing tasks|Missing parents: List\(\)|missing parents|Registering RDD|No custom resources|spark\.\S+ is not set|with 0 (failed|errors?)|errors=0|failures=0)\b/i;
 
-function logStream(out, { minLines = 30 } = {}) {
+function logStream(out, { minLines = 30, minShare = 0.5 } = {}) {
   const lines = out.split('\n');
   const parsed = lines.map(parse);
   const logged = parsed.filter(Boolean).length;
   const nonBlank = lines.filter((l) => l.trim()).length;
-  if (logged < minLines || logged < nonBlank * 0.5) return null;
+  if (logged < minLines || logged < nonBlank * minShare) return null;
 
   const kept = [];
   const levels = new Map();

@@ -14,7 +14,7 @@ For Claude Code, GitHub Copilot and Devin. Plus prompt compression, budgeted RAG
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg">
-  <img alt="Benchmark headline: −93% command output tokens, −68% per 40-turn agent session, −88% file reads, −97% RAG context" src="assets/hero-light.svg" width="860">
+  <img alt="Benchmark headline: −95% command output tokens, −68% per 40-turn agent session, −88% file reads, −97% RAG context" src="assets/hero-light.svg" width="860">
 </picture>
 
 <sub>Fixture benchmarks: one output before and after, and a modelled 40-turn session (<a href="#-benchmarks">method</a>). Real-session savings depend on your work; <a href="#measure-it-on-your-own-project">measure yours</a>.</sub>
@@ -80,6 +80,7 @@ Pick one: the plugin or `tokenarmy setup` for Claude Code. `setup` notices the p
 **One agent, or one project only:**
 ```bash
 tokenarmy setup --agent claude,copilot   # just these agents, every project
+tokenarmy setup --wrap                   # Claude Code: also shorten failing test runs and builds (see ¹ below)
 tokenarmy setup --no-wrap                # Devin: brief and loop guard only, never wrap commands
 tokenarmy init --agent all               # this project only (files hold this machine's paths: keep them out of git)
 ```
@@ -112,7 +113,8 @@ Teammates who open the repository in Claude Code and trust the folder get the pl
 | | Claude Code | GitHub Copilot | Devin |
 |---|:---:|:---:|:---:|
 | Command output (tests, installs, builds, git, docker, JSON) | ✅ | ✅ | ✅ with `--wrap` |
-| Output of a command that **failed** (non-zero exit) | Not yet ¹ | ✅ | ✅ with `--wrap` |
+| Output of a command that **failed** (non-zero exit) | ✅ with `--wrap` ¹ | ✅ | ✅ with `--wrap` |
+| Query results (`psql`, `snowsql`, `bq`, `spark-sql`, `sqlplus`, `beeline`, `mysql`, `duckdb`…) | ✅ | ✅ | ✅ with `--wrap` |
 | Search results grouped by file | ✅ | ✅ | ✅ `grep`/`rg` with `--wrap` |
 | Logs: Spark, Airflow, `kubectl`/`docker logs`, Maven, sbt, dbt (stack traces folded) | ✅ | ✅ | ✅ with `--wrap` |
 | Large JSON responses from MCP tools (issue lists, search hits, query rows) | ✅ | ✅ | Not yet |
@@ -125,7 +127,7 @@ Teammates who open the repository in Claude Code and trust the folder get the pl
 
 One engine serves all three: the hook recognises which agent called it and answers in that agent's format. Where a cell is empty, the agent's hook system has no way to do it today:
 
-- ¹ **Claude Code** sends a command that exits non-zero to a separate `PostToolUseFailure` event, and a hook can't replace the output there yet ([anthropics/claude-code#77180](https://github.com/anthropics/claude-code/issues/77180)). So on Claude Code a failing test run or build reaches the model in full. TokenArmy still handles that event: the loop guard, learned facts and the project brief see every failure. Passing runs, installs, git, searches and re-reads are shortened as usual.
+- ¹ **Claude Code** sends a command that exits non-zero to a separate `PostToolUseFailure` event, where a hook can't replace the output ([anthropics/claude-code#77180](https://github.com/anthropics/claude-code/issues/77180)), so by default a failing test run or build reaches the model in full. **`tokenarmy setup --wrap`** fixes that: a known-noisy single command such as `npm test` runs as `set -o pipefail; npm test 2>&1 | tokenarmy pipe …`. The command itself is unchanged and stays in plain sight, so Claude Code checks it against your permission rules exactly as before; two allow rules cover only the wrapper (`set -o pipefail` and `tokenarmy pipe`). Its exit code is kept, the output is compressed whether it passes or fails, and the raw copy is saved. Chained, piped, redirected, background and state-changing commands are never wrapped, and it runs only under bash or zsh. Without `--wrap`, the loop guard, learned facts and the brief still see every failure.
 - **Copilot** replaces a tool result through `modifiedResult`, so it gets the full set. A tool outside Copilot's built-ins that answers with JSON (an MCP server's `list_issues`, a query tool) gets the JSON reshaping; tools that read, edit or fetch files and pages are never touched. Its compaction event can't add context, so the checkpoint is Claude Code only.
 - **Devin** hooks can't change a tool's output after it runs. With `--wrap`, known-noisy shell commands (tests, installs, builds, `git log/push`, `docker`, searches) run through `tokenarmy run`: the same command, the same exit code, compressed output, raw copy on disk. Commands that change shell state (`cd`, `export`, `source`…), commands you already narrowed (`| tail`) and anything interactive are never wrapped. Without `--wrap`, Devin gets the brief, facts and loop guard only.
 - Both agents also read `.claude/settings.json`. If you install for Claude Code and for Copilot or Devin in the same project, each tool call is still handled exactly once.
@@ -204,7 +206,7 @@ Time:        18.442 s
 </td></tr>
 </table>
 
-The failure, the expected and received values, the code frame and the stack location all survive. (On Claude Code, a run that exits non-zero isn't shortened yet; see [¹](#-github-copilot-and-devin).) The full raw output is saved to `~/.tokenarmy/raw/`, and its path is appended, so the agent can open it if it ever needs more.
+The failure, the expected and received values, the code frame and the stack location all survive. (On Claude Code, a run that exits non-zero is shortened with `setup --wrap`; see [¹](#-what-each-agent-gets).) The full raw output is saved to `~/.tokenarmy/raw/`, and its path is appended, so the agent can open it if it ever needs more.
 
 <details>
 <summary><b>More examples</b>: npm install, tsc, git log, spark-submit, CLAUDE.md</summary>
@@ -279,7 +281,7 @@ These measure a single command's output before and after, on synthetic but reali
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/savings-dark.svg">
-  <img alt="Bar chart of tokens saved per scenario: npm install 99%, pytest 96%, docker build 96%, jest 93%, RAG pack 97%, source file outline 88%, git log 76%, tsc 66%, spark-submit 95%, mvn test 96%, airflow 87%, dbt 86%, CLAUDE.md 40%, git status 30%" src="assets/savings-light.svg" width="860">
+  <img alt="Bar chart of tokens saved per scenario: npm install 99%, pytest 96%, docker build 96%, jest 93%, RAG pack 97%, source file outline 88%, git log 76%, tsc 66%, spark-submit 95%, mvn test 96%, airflow 87%, dbt 86%, psql 98%, CLAUDE.md 40%, git status 30%" src="assets/savings-light.svg" width="860">
 </picture>
 
 | Scenario | Tool | Before | After | Saved |
@@ -296,6 +298,7 @@ These measure a single command's output before and after, on synthetic but reali
 | `mvn test`: 131 tests, 1 failing | hook / `run` | 12,119 | 544 | **96%** |
 | `airflow tasks test`: failed task | hook / `run` | 4,509 | 575 | **87%** |
 | `dbt run`: 48 models, 1 error | hook / `run` | 5,023 | 694 | **86%** |
+| `psql`: 2,000-row query result | hook / `run` | 45,687 | 863 | **98%** |
 | Sloppy `CLAUDE.md` | `compress` | 371 | 222 | **40%** |
 | `git status`: 32 files | hook / `run` | 470 | 331 | **30%** |
 
@@ -375,6 +378,7 @@ Filter rules can never drop an error or failure line. Everything stays on your m
 | Command | What it does |
 |---|---|
 | `tokenarmy audit [dir]` | Lists token leaks in a project or agent setup, with fixes and estimated savings |
+| `tokenarmy audit --fix` / `--undo` | Switches off, for this project only, MCP servers its last sessions never used (their tool definitions are sent with every request), the same way Claude Code's `/mcp` toggle does; `--undo` turns back on exactly those |
 | `tokenarmy setup [--agent …] [--team]` | One step: every agent on this machine, every project. `--team` writes commit-safe plugin settings for a repository |
 | `tokenarmy uninstall [--project]` | Removes TokenArmy from every agent, keeps your other settings |
 | `tokenarmy init [--global] [--skill] [--statusline]` | Installs the Claude Code hook (plus the terse-mode skill and the [live status line](#-live-status-line)) and backs up your settings first |
@@ -405,7 +409,8 @@ Filter rules can never drop an error or failure line. Everything stays on your m
 - **Respects the agent's choices.** If a command already narrows its output (`| tail`, `| grep`, `sed -n`, `Select-Object -First`…), only lossless cleanup is applied: colour codes and carriage-return spam go, no lines are cut.
 - **Re-reads are conservative.** A re-read is only shortened when the same agent read the same range of the same file within the last 10 minutes and no compaction has happened since. Reading with an explicit `limit` always returns the full file. If the agent re-reads a file in full right after a note, the note is counted as a miss, and a project that keeps missing stops getting notes.
 - **No secrets on disk.** Raw outputs and checkpoints are scanned before they are written: API keys, tokens, private keys, JWTs, passwords in URLs and `*_SECRET=`/`*_PASSWORD=` values become `[REDACTED:<kind>]`. What the agent sees is not changed.
-- **Easy to skip.** Add `# raw` to a command, set `TOKENARMY_OFF=1`, or turn off one layer: `TOKENARMY_READ_DEDUPE=0`, `TOKENARMY_SEARCH=0`, `TOKENARMY_JSON=0`, `TOKENARMY_LOOPGUARD=0`, `TOKENARMY_CHECKPOINT=0`, `TOKENARMY_FACTS=0`, `TOKENARMY_BRIEF=0`, `TOKENARMY_REDACT=0`, `TOKENARMY_HEARTBEAT=0`, `TOKENARMY_MCP=0`, `TOKENARMY_LOGS=0`.
+- **Tells you, not the model.** At most once a day per project, a note at session start (Claude Code's `systemMessage`, never added to the model's context) points out a memory file over ~2,500 tokens or MCP servers the project never uses, with the one command that fixes each.
+- **Easy to skip.** Add `# raw` to a command, set `TOKENARMY_OFF=1`, or turn off one layer: `TOKENARMY_READ_DEDUPE=0`, `TOKENARMY_SEARCH=0`, `TOKENARMY_JSON=0`, `TOKENARMY_LOOPGUARD=0`, `TOKENARMY_CHECKPOINT=0`, `TOKENARMY_FACTS=0`, `TOKENARMY_BRIEF=0`, `TOKENARMY_REDACT=0`, `TOKENARMY_HEARTBEAT=0`, `TOKENARMY_MCP=0`, `TOKENARMY_LOGS=0`, `TOKENARMY_WRAP=0`, `TOKENARMY_NUDGE=0`.
 - **You can check it runs.** Every hook writes a local heartbeat (`~/.tokenarmy/heartbeat.json`: agent, event, last run, last error). `tokenarmy doctor` reads it, so "installed" and "actually running" are never confused.
 - **Local only.** No network calls and no telemetry. The savings ledger is a local JSONL file.
 
@@ -446,7 +451,9 @@ Filter rules can never drop an error or failure line. Everything stays on your m
 - [x] `expand --grep / --errors / --lines`: take back only the part of a raw log that was needed
 - [ ] Live-verify the Copilot and Devin hooks in a real session (VS Code, Copilot CLI, Devin CLI); `tokenarmy doctor` now shows whether they fired
 - [x] Claude Code `PostToolUseFailure`: loop guard, facts and brief see failed commands
-- [ ] Shorten failed-command output on Claude Code once hooks can replace it (#77180), or as an opt-in `--wrap` like Devin's
+- [x] Shorten failed-command output on Claude Code: opt-in `setup --wrap` (permission rules still apply)
+- [x] Query result tables (psql, snowsql, bq, spark-sql, sqlplus, beeline, mysql, duckdb…)
+- [x] `audit --fix`: switch off MCP servers a project never uses; session-start note about oversized memory files
 - [x] MCP tool responses (Claude Code): large JSON reshaped, text left alone
 - [x] Diffs, blame and printed files passed through untouched (`TOKENARMY_DIFF=compact` to opt back in)
 - [x] MCP responses on Copilot

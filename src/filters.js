@@ -5,6 +5,7 @@
 
 const { SIGNAL } = require('./squeeze-signal');
 const logs = require('./logs');
+const { queryTable } = require('./tables');
 
 function gitStatus(out) {
   // Turn verbose `git status` into porcelain-like summary.
@@ -305,6 +306,13 @@ const RULES = [
   { name: 'git-transfer', cmd: /\bgit\s+(push|pull|fetch|clone)\b/, fn: gitTransfer },
   { name: 'table', cmd: /\b(docker|podman)\s+(ps|images|container\s+ls|image\s+ls)\b|\bkubectl\s+get\b|\boc\s+get\b/, fn: bigTable },
   { name: 'listing', cmd: /^\s*(ls|dir|find|tree|Get-ChildItem|gci)\b/, fn: listing },
+  // SQL clients: big result sets -> header, first rows, rows with NULLs/errors, last rows, footer.
+  // Before `logs`: spark-sql, beeline and hive print log lines around their results.
+  { name: 'query', cmd: /(?<![\w/.-])(psql|mysql|mariadb|snowsql|snow\s+sql|bq\s+(query|head)|beeline|sqlplus|sqlcl|sqlcmd|duckdb|sqlite3|trino|presto|clickhouse(-client)?|spark-sql|hive|impala-shell|cqlsh|databricks\s+(sql|experimental-sql)|psql\.exe)\b/, fn: (o) => {
+    // Result rows outnumber log lines here, so any run of log lines counts.
+    const l = logs.logStream(o, { minLines: 10, minShare: 0 });
+    return queryTable(l || o) || l;
+  } },
   // Spark, Hadoop, Kafka, Airflow, Databricks, container and cluster logs. Last, and only as a
   // command word (not `ls /data/hive`), so it never takes a command from a more specific rule. Never a `-f/--follow`
   // stream (it doesn't end; Devin --wrap must not run it in a child process).

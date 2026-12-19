@@ -114,6 +114,7 @@ function check({ cwd = process.cwd(), home = os.homedir(), now = Date.now() } = 
     if (dbl) problems.push(`${dbl.event} runs twice, from ${dbl.scripts.join(' and ')}. Keep one: the Claude Code plugin or \`tokenarmy init\`, not both.`);
     const plugin = inst.some((i) => i.plugin);
     if (agent === 'claude' && plugin && inst.some((i) => !i.plugin)) tips.push('Both the plugin and a settings.json install are present; every hook may run twice.');
+    if (agent === 'claude' && inst.some((i) => !i.plugin) && !inst.some((i) => /claude-pretooluse\.js/.test(readText(i.file) || ''))) tips.push('Failing test runs and builds reach Claude in full. `tokenarmy setup --wrap` shortens them too (your permission rules still apply).');
     if (agent === 'devin' && inst.length && !inst.some((i) => i.wrap)) tips.push('Without --wrap Devin gets the brief, facts and loop guard, but command output is not shrunk. `tokenarmy init --agent devin --wrap` adds that.');
     let status;
     if (failing.length || inst.some((i) => i.missing.length)) status = 'failing';

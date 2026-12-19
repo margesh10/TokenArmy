@@ -2,6 +2,15 @@
 
 All notable changes to TokenArmy. Dates are release dates (YYYY-MM-DD).
 
+## 0.5.0 (2026-12-19)
+
+### Added
+- **Failed commands on Claude Code** (opt-in, `tokenarmy setup --wrap` or `init --wrap`): a PreToolUse hook runs known-noisy single commands as `set -o pipefail; <cmd> 2>&1 | tokenarmy pipe …`, so failing test runs and builds are shortened too, with the exit code kept and the raw copy saved. The command stays in plain sight, so Claude Code checks it against your permission rules as before; no permission decision is returned, and only two allow rules are added (`set -o pipefail` and `tokenarmy pipe`). Never wraps chained, piped, redirected, background, follow-mode or state-changing commands, and only under bash or zsh. The PostToolUse and PostToolUseFailure hooks learn from the real command and never compress twice. `TOKENARMY_WRAP=0` turns it off.
+- **Query result tables**: `psql`, `mysql`/`mariadb`, `snowsql`, `bq query`, `beeline`, `sqlplus`, `sqlcmd`, `duckdb`, `sqlite3`, `trino`/`presto`, `clickhouse`, `spark-sql`, `hive`, `impala-shell`, `cqlsh`, `databricks sql`. Header, first 20 rows, every row with a NULL or an error (up to 20), last 3 rows and the footer stay; one line counts the hidden rows and the NULLs per column. Box, dashed and tab-separated layouts. Log lines around the result (spark-sql, beeline) are shortened too. Fixture: 2,000-row `psql` result −98%. `TOKENARMY_TABLE_ROWS` sets the size that triggers it (default 60).
+- **`tokenarmy audit --fix` / `--undo`**: switches off, for this project only, the MCP servers none of its last sessions used (at least 5 sessions of history), through the same settings Claude Code's `/mcp` toggle writes (`disabledMcpjsonServers` in `.claude/settings.local.json`, per-project `disabledMcpServers` in `~/.claude.json`). `--undo` turns back on exactly those; servers you switched off yourself stay off.
+- **Session-start note** (Claude Code): once a day per project, a `systemMessage` for the user, never in the model's context, when a memory file is over ~2,500 tokens (`TOKENARMY_MEMORY_WARN`) or MCP servers are unused, with the command that fixes each. `TOKENARMY_NUDGE=0` turns it off.
+- `tokenarmy pipe`: compresses output piped into it (used by wrap mode).
+
 ## 0.4.0 (2026-12-19)
 
 ### Added

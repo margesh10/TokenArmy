@@ -83,7 +83,17 @@ function main(raw) {
       /* no checkpoint saved */
     }
   }
-  if (parts.length) process.stdout.write(JSON.stringify(agents.contextReply(agent, 'SessionStart', parts.join('\n\n'))));
+  const reply = (parts.length && agents.contextReply(agent, 'SessionStart', parts.join('\n\n'))) || {};
+  // A note for the user, not the model (Claude Code shows systemMessage and keeps it out of context).
+  if (agent === 'claude' && evt.source !== 'compact') {
+    try {
+      const msg = require('../src/nudge').sessionNudge(evt.cwd);
+      if (msg) reply.systemMessage = msg;
+    } catch {
+      /* never let a nudge break session start */
+    }
+  }
+  if (Object.keys(reply).length) process.stdout.write(JSON.stringify(reply));
 }
 
 let buf = '';

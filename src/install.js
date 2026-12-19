@@ -25,7 +25,7 @@ function writeJson(file, value) {
 
 // ---------------------------------------------------------------- Claude Code
 // <base>/settings.json, where base is ~/.claude (every project) or <project>/.claude.
-function installClaude({ base, hooks = true, statusline = false, skill = false }) {
+function installClaude({ base, hooks = true, statusline = false, skill = false, wrap = false }) {
   const file = path.join(base, 'settings.json');
   fs.mkdirSync(base, { recursive: true });
   const s = readJson(file) || {};
@@ -34,13 +34,26 @@ function installClaude({ base, hooks = true, statusline = false, skill = false }
   let upgraded = false;
   if (hooks) {
     // Replace any older TokenArmy entries (e.g. a Bash-only matcher) with the current set; keep everything else.
-    const ours = (entry) => /claude-(posttooluse|lifecycle)\.js/.test(JSON.stringify(entry));
+    const ours = (entry) => /claude-(posttooluse|lifecycle|pretooluse)\.js/.test(JSON.stringify(entry));
     s.hooks = s.hooks || {};
-    for (const [event, entries] of Object.entries(require('./ab').hooksSettings().hooks)) {
+    const want = require('./ab').hooksSettings().hooks;
+    if (wrap) want.PreToolUse = [{ matcher: 'Bash', hooks: [{ type: 'command', command: `node "${js('claude-pretooluse.js')}"`, timeout: 10 }] }];
+    for (const event of new Set([...Object.keys(want), 'PreToolUse'])) {
       const cur = s.hooks[event] || [];
       if (cur.some(ours)) upgraded = true;
-      s.hooks[event] = [...cur.filter((e) => !ours(e)), ...entries];
+      const kept = [...cur.filter((e) => !ours(e)), ...(want[event] || [])];
+      if (kept.length) s.hooks[event] = kept;
+      else delete s.hooks[event];
     }
+    // Wrap mode: allow only its own two parts, so the wrapper never adds a permission prompt. The
+    // wrapped command itself is checked against your rules as before.
+    const rules = require('./wrap').allowRules();
+    s.permissions = s.permissions || {};
+    const allow = (s.permissions.allow || []).filter((r) => !/tokenarmy\.js" pipe:\*|^Bash\(set -o pipefail\)$/.test(r));
+    s.permissions.allow = wrap ? [...allow, ...rules] : allow;
+    if (!s.permissions.allow.length) delete s.permissions.allow;
+    if (!Object.keys(s.permissions).length) delete s.permissions;
+    if (wrap) notes.push('Wrap mode is on: failing test runs and builds are shortened too. Commands are checked against your permission rules as before; two allow rules cover only the wrapper itself (`set -o pipefail` and `tokenarmy pipe`).');
   }
   let statuslineSet = false;
   if (statusline) {
