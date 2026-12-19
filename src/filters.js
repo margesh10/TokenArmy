@@ -4,6 +4,7 @@
 // Filters must NEVER drop failure information.
 
 const { SIGNAL } = require('./squeeze-signal');
+const logs = require('./logs');
 
 function gitStatus(out) {
   // Turn verbose `git status` into porcelain-like summary.
@@ -279,19 +280,35 @@ function dockerBuild(out) {
     .join('\n');
 }
 
+// Fold JVM stack traces in whatever a filter kept (or in the raw output when it kept nothing).
+function withTraces(fn) {
+  return (o) => {
+    const r = fn(o);
+    const { lines, folded } = logs.foldTraces((r == null ? o : r).split('\n'));
+    return r == null && !folded ? null : lines.join('\n');
+  };
+}
+
+const FOLLOW = /\s(-f|--follow)\b/;
 const RULES = [
   { name: 'git-status', cmd: /\bgit\s+status\b(?!.*(--porcelain|-s\b|--short))/, fn: gitStatus },
   { name: 'git-log', cmd: /\bgit\s+log\b(?!.*(--oneline|--format|--pretty))/, fn: gitLog },
   { name: 'install', cmd: /\b(npm|pnpm|yarn|bun)\s+(i|install|add|ci)\b|\bpip3?\s+install\b|\buv\s+(pip|sync|add)\b|\bpoetry\s+(install|add)\b/, fn: packageInstall },
+  { name: 'maven-sbt', cmd: /\b(mvn|mvnw|sbt|sbtn)\b/, fn: (o) => logs.bracketLog(o) || withTraces((x) => compilerDiagnostics(x) || buildProgress(x))(o) },
+  { name: 'dbt', cmd: /\bdbt\s+(run|build|test|seed|snapshot|source|run-operation)\b/, fn: logs.dbt },
   { name: 'tests', cmd: /\b(jest|vitest|mocha|pytest|py\.test|cargo\s+test|go\s+test|npm\s+(run\s+)?test|pnpm\s+(run\s+)?test|yarn\s+test|node\s+--test|dotnet\s+test|rspec|phpunit|bun\s+test|deno\s+test|cargo\s+nextest|gotestsum|playwright\s+test)\b/, fn: testRunner },
   { name: 'diagnostics', cmd: /\b(tsc|eslint|cargo\s+(build|check|clippy)|gcc|g\+\+|clang|mypy|ruff|flake8|pylint|go\s+vet|dotnet\s+build)\b/, fn: compilerDiagnostics },
-  { name: 'build', cmd: /\b(mvn|mvnw|gradle|gradlew|cargo\s+(run|install|fetch|update)|dotnet\s+(restore|publish)|cmake\s+--build|make)\b/, fn: (o) => compilerDiagnostics(o) || buildProgress(o) },
+  { name: 'build', cmd: /\b(gradle|gradlew|cargo\s+(run|install|fetch|update)|dotnet\s+(restore|publish)|cmake\s+--build|make)\b/, fn: withTraces((o) => compilerDiagnostics(o) || buildProgress(o)) },
   { name: 'terraform', cmd: /\b(terraform|tofu|terragrunt)\s+(plan|apply|destroy|refresh)\b/, fn: terraformPlan },
   { name: 'docker', cmd: /\bdocker\s+(build|compose\s+build|buildx)\b/, fn: dockerBuild },
   { name: 'git-diff', cmd: /\bgit\s+(diff|show)\b(?!.*(--stat|--name-only|--name-status|--numstat|--shortstat))/, fn: gitDiff },
   { name: 'git-transfer', cmd: /\bgit\s+(push|pull|fetch|clone)\b/, fn: gitTransfer },
   { name: 'table', cmd: /\b(docker|podman)\s+(ps|images|container\s+ls|image\s+ls)\b|\bkubectl\s+get\b|\boc\s+get\b/, fn: bigTable },
   { name: 'listing', cmd: /^\s*(ls|dir|find|tree|Get-ChildItem|gci)\b/, fn: listing },
+  // Spark, Hadoop, Kafka, Airflow, Databricks, container and cluster logs. Last, and only as a
+  // command word (not `ls /data/hive`), so it never takes a command from a more specific rule. Never a `-f/--follow`
+  // stream (it doesn't end; Devin --wrap must not run it in a child process).
+  { name: 'logs', cmd: /(?<![\w/.-])(spark-submit|spark-shell|spark-sql|pyspark|databricks|dbx|airflow|kubectl\s+logs|oc\s+logs|stern|docker(-compose|\s+compose)?\s+logs|podman\s+logs|journalctl|yarn\s+logs|hadoop|hdfs|beeline|hive|kafka-[\w-]+|flink|aws\s+logs\s+(tail|get-log-events|filter-log-events)|gcloud\s+logging\s+read|java\s+(?:-\S+\s+)*-(?:jar|cp)\b)\b/, fn: withTraces((o) => logs.logStream(o) || logs.bracketLog(o)) },
 ];
 
 // Output the agent reads as source: diffs, blame and printed files. Kept exactly as it came:
@@ -309,11 +326,17 @@ function isVerbatim(command) {
 
 function detectFilter(command) {
   if (!command) return null;
-  return RULES.find((r) => r.cmd.test(command) && (r.name !== 'git-diff' || compactDiff())) || null;
+  return RULES.find((r) => r.cmd.test(command) && (r.name !== 'git-diff' || compactDiff()) && (r.name !== 'logs' || !FOLLOW.test(command)) && (!r.name.startsWith('log') || process.env.TOKENARMY_LOGS !== '0')) || null;
 }
 
+// No rule matched: output that is mostly a log (a Python ETL script, `./run.sh`, a Java app) still
+// gets the log filter. Not for searches and file readers: there the agent asked for those lines.
+const NO_FALLBACK = /^\s*(grep|egrep|rg|ag|ack|git\s|Select-String|sls|findstr|cat|type|head|tail|less|more|awk|sed|jq|Get-Content|gc|bat|nl)\b/i;
+const FALLBACK = { name: 'log-fallback', fn: withTraces((o) => logs.bracketLog(o) || logs.logStream(o, { minLines: 40 })) };
+
 function applyFilter(command, output) {
-  const rule = detectFilter(command);
+  let rule = detectFilter(command);
+  if (!rule && command && !NO_FALLBACK.test(command) && process.env.TOKENARMY_LOGS !== '0') rule = FALLBACK;
   if (!rule) return null;
   try {
     const res = rule.fn(output);
@@ -330,4 +353,4 @@ function applyFilter(command, output) {
   }
 }
 
-module.exports = { applyFilter, detectFilter, RULES, gitStatus, gitLog, packageInstall, testRunner, listing, compilerDiagnostics, dockerBuild, lintCodes, buildProgress, gitDiff, gitTransfer, bigTable, terraformPlan, isVerbatim };
+module.exports = { applyFilter, detectFilter, RULES, gitStatus, gitLog, packageInstall, testRunner, listing, compilerDiagnostics, dockerBuild, lintCodes, buildProgress, gitDiff, gitTransfer, bigTable, terraformPlan, isVerbatim, withTraces };

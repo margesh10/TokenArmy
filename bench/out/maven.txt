@@ -1,0 +1,22 @@
+[tokenarmy] 216 [INFO] lines hidden (passing tests×11, download×160, plugin step×12, test class started×12, other×6, compile×4). Warnings, errors, failures and totals are below.
+[WARNING] /src/main/java/com/acme/orders/LegacyMapper.java: Some input files use or override a deprecated API.
+[ERROR] Tests run: 9, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0.412 s <<< FAILURE! -- in com.acme.orders.RefundPolicyTest
+[ERROR] com.acme.orders.RefundPolicyTest.partialRefundKeepsShipping -- Time elapsed: 0.031 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: expected: <12.50> but was: <0.00>
+	at org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+	at org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+	at org.junit.jupiter.api.AssertEquals.failNotEqual(AssertEquals.java:197)
+	at org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:1145)
+	at com.acme.orders.RefundPolicyTest.partialRefundKeepsShipping(RefundPolicyTest.java:58)
+	… 22 framework frames (org.junit.jupiter.*, org.apache.maven.*, org.junit.platform.*)
+
+[INFO] Results:
+[ERROR] Failures:
+[ERROR]   RefundPolicyTest.partialRefundKeepsShipping:58 expected: <12.50> but was: <0.00>
+[ERROR] Tests run: 131, Failures: 1, Errors: 0, Skipped: 2
+[INFO] BUILD FAILURE
+[INFO] Total time:  41.873 s
+[INFO] Finished at: 2026-12-19T13:24:11-05:00
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.2.5:test (default-test) on project orders-service: There are test failures.
+[ERROR]
+[ERROR] Please refer to /app/target/surefire-reports for the individual test results.

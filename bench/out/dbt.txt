@@ -1,0 +1,26 @@
+[tokenarmy] dbt: 39 nodes OK/PASS and 48 START lines hidden. WARN, FAIL, ERROR and SKIP are below.
+13:40:01  Running with dbt=1.8.4
+13:40:02  Registered adapter: snowflake=1.8.3
+13:40:03  Found 48 models, 162 data tests, 6 seeds, 12 sources, 731 macros
+13:40:03
+13:40:05  Concurrency: 8 threads (target='dev')
+13:40:05
+13:40:21  31 of 48 ERROR creating sql table model analytics.stg_payments_31 ......................... [ERROR in 1.21s]
+13:40:26  41 of 48 SKIP relation analytics.fct_daily_revenue_41 .................... [SKIP]
+13:40:27  42 of 48 SKIP relation analytics.stg_refunds_42 .......................... [SKIP]
+13:40:27  43 of 48 SKIP relation analytics.int_payments_pivoted_43 ................. [SKIP]
+13:40:28  44 of 48 SKIP relation analytics.stg_payments_44 ......................... [SKIP]
+13:40:28  45 of 48 SKIP relation analytics.fct_daily_revenue_45 .................... [SKIP]
+13:40:29  46 of 48 SKIP relation analytics.stg_orders_46 ........................... [SKIP]
+13:40:29  47 of 48 SKIP relation analytics.fct_orders_47 ........................... [SKIP]
+13:40:30  48 of 48 SKIP relation analytics.stg_orders_48 ........................... [SKIP]
+13:41:02
+13:41:02  Finished running 30 table models, 18 view models in 0 hours 0 minutes and 59.10 seconds (59.10s).
+13:41:02
+13:41:02  Completed with 1 error and 0 warnings:
+13:41:02
+13:41:02    Database Error in model fct_daily_revenue_31 (models/marts/fct_daily_revenue.sql)
+  002003 (42S02): SQL compilation error: Object 'ANALYTICS.STG_FX_RATES' does not exist or not authorized.
+  compiled code at target/run/shop/models/marts/fct_daily_revenue.sql
+13:41:02
+13:41:02  Done. PASS=39 WARN=0 ERROR=1 SKIP=8 TOTAL=48

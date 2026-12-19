@@ -1,0 +1,14 @@
+[tokenarmy] 93 log lines hidden (INFO×93); most from load_orders.py×35, postgres.py×20, s3.py×18, base.py×17, taskinstance.py×2, dagbag.py×1. Warnings, errors and the job's own output are below.
+[2026-12-19T13:30:03.864+0000] {taskinstance.py:2330} INFO - Executing <Task(PythonOperator): load_orders> on 2026-12-19 13:29:58+00:00
+[2026-12-19T13:31:34.375+0000] {load_orders.py:63} WARNING - 14 orders have a NULL currency; defaulting to CAD
+[2026-12-19T13:31:35.211+0000] {taskinstance.py:2905} ERROR - Task failed with exception
+Traceback (most recent call last):
+  File "/opt/airflow/dags/load_orders.py", line 71, in load_orders
+    hook.insert_rows("staging.orders", rows, target_fields=COLUMNS)
+  File "/home/airflow/.local/lib/python3.11/site-packages/airflow/providers/common/sql/hooks/sql.py", line 642, in insert_rows
+    cur.execute(sql, values)
+psycopg2.errors.UniqueViolation: duplicate key value violates unique constraint "orders_pkey"
+DETAIL:  Key (order_id)=(88412) already exists.
+[2026-12-19T13:31:36.862+0000] {taskinstance.py:1206} INFO - Marking task as UP_FOR_RETRY. dag_id=orders_daily, task_id=load_orders, run_id=manual__2026-12-19T13:29:58+00:00, execution_date=20261219T132958, start_date=20261219T133000, end_date=20261219T133131
+[2026-12-19T13:31:37.632+0000] {standard_task_runner.py:110} ERROR - Failed to execute job 4412 for task load_orders (duplicate key value violates unique constraint "orders_pkey"; 4401)
+[2026-12-19T13:31:38.059+0000] {local_task_job_runner.py:240} INFO - Task exited with return code 1

@@ -4,6 +4,7 @@
 
 **Keeps noisy tool output out of your coding agent's context, without hiding a single error.**<br>
 Test runs, installs, builds, logs, searches and re-reads, trimmed before the agent sees them, raw copy always kept.<br>
+Built for web and data stacks alike: Spark, Airflow, dbt, Maven and sbt included.<br>
 For Claude Code, GitHub Copilot and Devin. Plus prompt compression, budgeted RAG and a context audit.
 
 [![test](https://github.com/margesh10/TokenArmy/actions/workflows/test.yml/badge.svg)](https://github.com/margesh10/TokenArmy/actions/workflows/test.yml)
@@ -13,7 +14,7 @@ For Claude Code, GitHub Copilot and Devin. Plus prompt compression, budgeted RAG
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg">
-  <img alt="Benchmark headline: −92% command output tokens, −68% per 40-turn agent session, −88% file reads, −97% RAG context" src="assets/hero-light.svg" width="860">
+  <img alt="Benchmark headline: −93% command output tokens, −68% per 40-turn agent session, −88% file reads, −97% RAG context" src="assets/hero-light.svg" width="860">
 </picture>
 
 <sub>Fixture benchmarks: one output before and after, and a modelled 40-turn session (<a href="#-benchmarks">method</a>). Real-session savings depend on your work; <a href="#measure-it-on-your-own-project">measure yours</a>.</sub>
@@ -68,7 +69,8 @@ Add `--global` to install for every project (`~/.copilot/hooks/` or Devin's user
 | Command output (tests, installs, builds, git, docker, JSON) | ✅ | ✅ | ✅ with `--wrap` |
 | Output of a command that **failed** (non-zero exit) | Not yet ¹ | ✅ | ✅ with `--wrap` |
 | Search results grouped by file | ✅ | ✅ | ✅ `grep`/`rg` with `--wrap` |
-| Large JSON responses from MCP tools (issue lists, search hits, query rows) | ✅ | Not yet | Not yet |
+| Logs: Spark, Airflow, `kubectl`/`docker logs`, Maven, sbt, dbt (stack traces folded) | ✅ | ✅ | ✅ with `--wrap` |
+| Large JSON responses from MCP tools (issue lists, search hits, query rows) | ✅ | ✅ | Not yet |
 | File re-reads → note or diff | ✅ | ✅ | — |
 | Loop guard on repeated failures | ✅ | ✅ | ✅ |
 | Project brief and learned facts at session start | ✅ | ✅ | ✅ |
@@ -79,7 +81,7 @@ Add `--global` to install for every project (`~/.copilot/hooks/` or Devin's user
 One engine serves all three: the hook recognises which agent called it and answers in that agent's format. Where a cell is empty, the agent's hook system has no way to do it today:
 
 - ¹ **Claude Code** sends a command that exits non-zero to a separate `PostToolUseFailure` event, and a hook can't replace the output there yet ([anthropics/claude-code#77180](https://github.com/anthropics/claude-code/issues/77180)). So on Claude Code a failing test run or build reaches the model in full. TokenArmy still handles that event: the loop guard, learned facts and the project brief see every failure. Passing runs, installs, git, searches and re-reads are shortened as usual.
-- **Copilot** replaces a tool result through `modifiedResult`, so it gets the full set. Its compaction event can't add context, so the checkpoint is Claude Code only.
+- **Copilot** replaces a tool result through `modifiedResult`, so it gets the full set. A tool outside Copilot's built-ins that answers with JSON (an MCP server's `list_issues`, a query tool) gets the JSON reshaping; tools that read, edit or fetch files and pages are never touched. Its compaction event can't add context, so the checkpoint is Claude Code only.
 - **Devin** hooks can't change a tool's output after it runs. With `--wrap`, known-noisy shell commands (tests, installs, builds, `git log/push`, `docker`, searches) run through `tokenarmy run`: the same command, the same exit code, compressed output, raw copy on disk. Commands that change shell state (`cd`, `export`, `source`…), commands you already narrowed (`| tail`) and anything interactive are never wrapped. Without `--wrap`, Devin gets the brief, facts and loop guard only.
 - Both agents also read `.claude/settings.json`. If you install for Claude Code and for Copilot or Devin in the same project, each tool call is still handled exactly once.
 
@@ -160,7 +162,7 @@ Time:        18.442 s
 The failure, the expected and received values, the code frame and the stack location all survive. (On Claude Code, a run that exits non-zero isn't shortened yet; see [¹](#-github-copilot-and-devin).) The full raw output is saved to `~/.tokenarmy/raw/`, and its path is appended, so the agent can open it if it ever needs more.
 
 <details>
-<summary><b>More examples</b>: npm install, tsc, git log, CLAUDE.md</summary>
+<summary><b>More examples</b>: npm install, tsc, git log, spark-submit, CLAUDE.md</summary>
 
 **`npm install` (verbose), 399 lines → 5 lines (−99%)**
 ```text
@@ -183,6 +185,19 @@ error TS2532: Object is possibly 'undefined'. (×30)
 ```text
 3b58b5b Oct 30 2026 Alex Chen: Add pagination to orders API
 72d9ee8 Oct 29 2026 Priya Nair: Remove dead feature flag
+```
+
+**`spark-submit` that fails in stage 5, 682 lines → 38 lines (−95%).** Per-task INFO lines become one summary; the exception, `Caused by`, your own frames and the job milestones stay:
+```text
+[tokenarmy] 607 log lines hidden (INFO×604); most from Executor×276, TaskSetManager×275, DAGScheduler×23, …
+26/12/19 13:22:49 INFO DAGScheduler: Job 0 finished: save at OrdersRollup.scala:88, took 8.408083 s
+26/12/19 13:30:53 ERROR Executor: Exception in task 17.0 in stage 5.0 (TID 137)
+org.apache.spark.SparkArithmeticException: [CAST_OVERFLOW] The value 3000000000L of the type "BIGINT" cannot be cast to "INT" …
+	at org.apache.spark.sql.errors.QueryExecutionErrors$.castingCauseOverflowError(QueryExecutionErrors.scala:182)
+	…
+	at com.acme.etl.OrdersRollup$.$anonfun$rollup$3(OrdersRollup.scala:142)
+	at com.acme.etl.OrdersRollup$.rollup(OrdersRollup.scala:131)
+	… 14 framework frames (org.apache.spark.*, java.util.*, java.lang.*)
 ```
 
 **Sloppy `CLAUDE.md` (`tokenarmy compress --level 2`), −40%.** This file is sent with every request:
@@ -219,7 +234,7 @@ These measure a single command's output before and after, on synthetic but reali
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/savings-dark.svg">
-  <img alt="Bar chart of tokens saved per scenario: npm install 99%, pytest 96%, docker build 96%, jest 93%, RAG pack 97%, source file outline 88%, git log 76%, tsc 66%, CLAUDE.md 40%, git status 30%" src="assets/savings-light.svg" width="860">
+  <img alt="Bar chart of tokens saved per scenario: npm install 99%, pytest 96%, docker build 96%, jest 93%, RAG pack 97%, source file outline 88%, git log 76%, tsc 66%, spark-submit 95%, mvn test 96%, airflow 87%, dbt 86%, CLAUDE.md 40%, git status 30%" src="assets/savings-light.svg" width="860">
 </picture>
 
 | Scenario | Tool | Before | After | Saved |
@@ -232,6 +247,10 @@ These measure a single command's output before and after, on synthetic but reali
 | Reading a 230-line source file | `outline` | 3,213 | 376 | **88%** |
 | `git log`: 60 commits | hook / `run` | 4,173 | 1,010 | **76%** |
 | `tsc`: 90 type errors (all locations kept) | hook / `run` | 2,920 | 990 | **66%** |
+| `spark-submit`: failed job, 600+ INFO lines | hook / `run` | 27,321 | 1,291 | **95%** |
+| `mvn test`: 131 tests, 1 failing | hook / `run` | 12,119 | 544 | **96%** |
+| `airflow tasks test`: failed task | hook / `run` | 4,509 | 575 | **87%** |
+| `dbt run`: 48 models, 1 error | hook / `run` | 5,023 | 694 | **86%** |
 | Sloppy `CLAUDE.md` | `compress` | 371 | 222 | **40%** |
 | `git status`: 32 files | hook / `run` | 470 | 331 | **30%** |
 
@@ -267,7 +286,7 @@ Twelve layers, each targeting a different place tokens leak:
 
 | Layer | Where tokens leak | TokenArmy |
 |---|---|---|
-| **Tool output** | Tests, installs, builds, git: resent every turn | PostToolUse hook on Bash/PowerShell, `run`, `squeeze`. Filters for test runners (jest, vitest, pytest, go test, cargo test/nextest, bun, deno, playwright…), installs, tsc/eslint/mypy, ruff/flake8 (grouped by rule), cargo/maven/gradle progress, terraform/tofu plan, docker build, `git status/log/push/pull`, `docker ps`/`kubectl get` (unhealthy rows first) |
+| **Tool output** | Tests, installs, builds, git: resent every turn | PostToolUse hook on Bash/PowerShell, `run`, `squeeze`. Filters for test runners (jest, vitest, pytest, go test, cargo test/nextest, bun, deno, playwright…), installs, tsc/eslint/mypy, ruff/flake8 (grouped by rule), cargo/maven/gradle progress, terraform/tofu plan, docker build, `git status/log/push/pull`, `docker ps`/`kubectl get` (unhealthy rows first). Logs from Spark/Hadoop/Kafka (log4j), Airflow, Python logging, glog and logfmt, `kubectl`/`docker logs`: INFO chatter summarised by level and logger, WARN/ERROR and the job's own output kept. Maven and sbt (`[INFO]` noise, passing test classes), dbt (OK/START lines). JVM stack traces folded to the head frames plus your own code's frames. Any other command whose output is mostly a log gets the log filter too (`TOKENARMY_LOGS=0` turns it off) |
 | **JSON output** | `curl`, `gh api`, `kubectl -o json`, `aws` and MCP tools (`mcp__*`, Claude Code): hundreds of near-identical objects | Arrays of objects become one header + rows; long arrays/strings trimmed with counts; items mentioning errors always shown |
 | **Hidden lines** | A bare "200 lines omitted" makes the agent open the raw log to check | Every elision marker says what the hidden lines had in common: `INFO×200; status: 200×196 404×4; ms=3..812; no problem lines` |
 | **Retry loops** | Re-running the same failing command | At the 3rd identical failure in a session (then every 3rd), a one-line note redirects the agent to a different hypothesis. It never tells it to stop |
@@ -339,7 +358,7 @@ Filter rules can never drop an error or failure line. Everything stays on your m
 - **Respects the agent's choices.** If a command already narrows its output (`| tail`, `| grep`, `sed -n`, `Select-Object -First`…), only lossless cleanup is applied: colour codes and carriage-return spam go, no lines are cut.
 - **Re-reads are conservative.** A re-read is only shortened when the same agent read the same range of the same file within the last 10 minutes and no compaction has happened since. Reading with an explicit `limit` always returns the full file. If the agent re-reads a file in full right after a note, the note is counted as a miss, and a project that keeps missing stops getting notes.
 - **No secrets on disk.** Raw outputs and checkpoints are scanned before they are written: API keys, tokens, private keys, JWTs, passwords in URLs and `*_SECRET=`/`*_PASSWORD=` values become `[REDACTED:<kind>]`. What the agent sees is not changed.
-- **Easy to skip.** Add `# raw` to a command, set `TOKENARMY_OFF=1`, or turn off one layer: `TOKENARMY_READ_DEDUPE=0`, `TOKENARMY_SEARCH=0`, `TOKENARMY_JSON=0`, `TOKENARMY_LOOPGUARD=0`, `TOKENARMY_CHECKPOINT=0`, `TOKENARMY_FACTS=0`, `TOKENARMY_BRIEF=0`, `TOKENARMY_REDACT=0`, `TOKENARMY_HEARTBEAT=0`, `TOKENARMY_MCP=0`.
+- **Easy to skip.** Add `# raw` to a command, set `TOKENARMY_OFF=1`, or turn off one layer: `TOKENARMY_READ_DEDUPE=0`, `TOKENARMY_SEARCH=0`, `TOKENARMY_JSON=0`, `TOKENARMY_LOOPGUARD=0`, `TOKENARMY_CHECKPOINT=0`, `TOKENARMY_FACTS=0`, `TOKENARMY_BRIEF=0`, `TOKENARMY_REDACT=0`, `TOKENARMY_HEARTBEAT=0`, `TOKENARMY_MCP=0`, `TOKENARMY_LOGS=0`.
 - **You can check it runs.** Every hook writes a local heartbeat (`~/.tokenarmy/heartbeat.json`: agent, event, last run, last error). `tokenarmy doctor` reads it, so "installed" and "actually running" are never confused.
 - **Local only.** No network calls and no telemetry. The savings ledger is a local JSONL file.
 
@@ -353,7 +372,7 @@ Filter rules can never drop an error or failure line. Everything stays on your m
 6. **Covers the whole session, not just command output.** Command output, search results, JSON responses, file re-reads, retry loops and compaction, plus `audit`, memory-file compression, slop removal, budgeted RAG `pack`, import `graph` and a live cost status line, in one tool.
 7. **It learns from you, locally.** It notices which compressions you needed to undo and which noise repeats in your projects, and adapts. Nothing leaves your machine.
 8. **Measure it yourself.** `tokenarmy ab` runs your own task with TokenArmy off and on, in throwaway copies of your project, and reports billed tokens and success rate from Claude's own transcripts, run-to-run noise included.
-9. **Small enough to read, free to use.** MIT, about 3,000 lines of dependency-free Node. You can audit all of it in an afternoon. Works the same on Windows PowerShell as on bash.
+9. **Small enough to read, free to use.** MIT, about 3,500 lines of dependency-free Node. You can audit all of it in an afternoon. Works the same on Windows PowerShell as on bash.
 
 ## 🗺️ Roadmap
 
@@ -370,7 +389,7 @@ Filter rules can never drop an error or failure line. Everything stays on your m
 - [x] Filters for `cargo test`, `go test`, `gradle` and `terraform plan`
 - [x] Environment facts learned across sessions
 - [x] Elision markers that describe what they hide
-- [ ] `mvn test` (surefire) filter
+- [x] `mvn test` (surefire), sbt, Spark/log4j, Airflow, dbt and container-log filters; JVM stack-trace folding
 - [x] Project brief at session start: test/build commands that work, open failures, hot files (local, no LLM)
 - [ ] Decisions from git history in the brief (commit messages that settle a rule)
 - [ ] Calibrate the token estimator against a real tokenizer (needs an API key; `tokenarmy calibrate`)
@@ -381,7 +400,8 @@ Filter rules can never drop an error or failure line. Everything stays on your m
 - [ ] Shorten failed-command output on Claude Code once hooks can replace it (#77180), or as an opt-in `--wrap` like Devin's
 - [x] MCP tool responses (Claude Code): large JSON reshaped, text left alone
 - [x] Diffs, blame and printed files passed through untouched (`TOKENARMY_DIFF=compact` to opt back in)
-- [ ] MCP responses on Copilot and Devin
+- [x] MCP responses on Copilot
+- [ ] MCP responses on Devin (its hooks can't replace output)
 - [ ] Codex and Gemini CLI native hooks
 
 ## 📚 Learn more

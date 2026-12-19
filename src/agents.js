@@ -16,6 +16,18 @@ const COPILOT_TOOLS = { bash: 'Bash', powershell: 'PowerShell', view: 'Read', gr
 // Devin tool names.
 const DEVIN_TOOLS = { exec: 'Bash', read: 'Read', grep: 'Grep' };
 
+const NOT_MCP = /read|view|edit|create|write|replace|insert|patch|file|open|fetch|notebook|terminal|shell|bash|powershell|task|todo|memory/i;
+function isJsonText(t) {
+  const s = t.trim();
+  if (!/^[[{]/.test(s) || s.length < 200) return false;
+  try {
+    JSON.parse(s);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function parseArgs(a) {
   if (a && typeof a === 'object') return a;
   if (typeof a === 'string') {
@@ -43,12 +55,17 @@ function detect(evt, hint) {
 function fromCopilot(evt) {
   const camel = !!(evt.toolName || evt.toolResult);
   const name = String(camel ? evt.toolName : evt.tool_name || '').toLowerCase();
-  const tool = COPILOT_TOOLS[name];
   const result = camel ? evt.toolResult : evt.tool_result;
   const text = result && (camel ? result.textResultForLlm : result.text_result_for_llm);
-  if (!tool || typeof text !== 'string') return null;
+  if (typeof text !== 'string') return null;
+  // Any other tool whose result is JSON is treated like an MCP tool (Copilot names MCP tools after
+  // their server, e.g. github-mcp-server-list_issues): large responses get the JSON reshaping.
+  // Never a tool that reads, writes or fetches files or pages: the agent wants those as they are.
+  const tool = COPILOT_TOOLS[name] || (isJsonText(text) && !NOT_MCP.test(name) ? 'MCP' : null);
+  if (!tool) return null;
   const args = parseArgs(camel ? evt.toolArgs : evt.tool_input);
   const base = { agent: 'copilot', camel, session_id: evt.sessionId || evt.session_id, cwd: evt.cwd, tool_name: tool };
+  if (tool === 'MCP') return { ...base, tool_name: `copilot:${String(camel ? evt.toolName : evt.tool_name)}`, mcp: true, tool_input: args, tool_response: text };
   if (tool === 'Bash' || tool === 'PowerShell') {
     return { ...base, tool_input: { command: args.command || '' }, tool_response: { stdout: text, stderr: '' } };
   }
@@ -104,4 +121,4 @@ function contextReply(agent, eventName, text) {
   return { hookSpecificOutput: { hookEventName: eventName || 'SessionStart', additionalContext: text } };
 }
 
-module.exports = { detect, fromCopilot, fromDevin, reply, textOf, fullReadHint, contextReply, COPILOT_TOOLS, DEVIN_TOOLS };
+module.exports = { isJsonText, detect, fromCopilot, fromDevin, reply, textOf, fullReadHint, contextReply, COPILOT_TOOLS, DEVIN_TOOLS };

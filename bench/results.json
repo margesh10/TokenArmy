@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-21",
+  "generated": "2026-12-19",
   "estimator": "tokenarmy heuristic (not yet calibrated against a real tokenizer)",
   "rows": [
     {
@@ -78,6 +78,50 @@
       "pct": 30,
       "linesBefore": 46,
       "linesAfter": 4
+    },
+    {
+      "id": "spark",
+      "label": "spark-submit: failed Spark job",
+      "tool": "hook / run",
+      "before": 27321,
+      "after": 1291,
+      "saved": 26030,
+      "pct": 95,
+      "linesBefore": 682,
+      "linesAfter": 38
+    },
+    {
+      "id": "maven",
+      "label": "mvn test: 131 tests, 1 failing",
+      "tool": "hook / run",
+      "before": 12119,
+      "after": 544,
+      "saved": 11575,
+      "pct": 96,
+      "linesBefore": 258,
+      "linesAfter": 22
+    },
+    {
+      "id": "airflow",
+      "label": "airflow tasks test: failed task",
+      "tool": "hook / run",
+      "before": 4509,
+      "after": 575,
+      "saved": 3934,
+      "pct": 87,
+      "linesBefore": 106,
+      "linesAfter": 14
+    },
+    {
+      "id": "dbt",
+      "label": "dbt run: 48 models, 1 error",
+      "tool": "hook / run",
+      "before": 5023,
+      "after": 694,
+      "saved": 4329,
+      "pct": 86,
+      "linesBefore": 112,
+      "linesAfter": 26
     },
     {
       "id": "claudeMd",
